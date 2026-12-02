@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Avance de atención</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sala de control de despacho; sobrio, denso, legible a 3 metros en la TV
+   IDEA: la tabla dinámica "Avance" del Excel, pero viva, filtrable y con login por rol
+   PICTURE: la propia tabla jerárquica con semáforos y barras de fill rate
+   COLOUR and TYPE: azul marino del Excel, celestes de totales, semáforo rojo-ámbar-verde; Inter Tight + Inter
+   LAYOUT: barra superior con pestañas por rol, filtros fijos, tabla a todo el ancho */
+:root{color-scheme:light dark;
+ --bg:light-dark(#eef2f6,#0f1620);--panel:light-dark(#fff,#17212d);--ink:light-dark(#14202e,#e6edf5);
+ --mut:light-dark(#5b6b7c,#93a3b5);--line:light-dark(#d3dbe4,#2a3747);
+ --navy:#1f3864;--t1:light-dark(#dff1fb,#1d3446);--t2:light-dark(#a9dcf4,#21506e);--t3:light-dark(#5bc2ee,#1f6f98);
+ --red:#d93025;--ok:#1e8e3e;--acc:#ff9f1a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 Inter,system-ui,sans-serif;overflow-x:clip}
+[hidden]{display:none!important}
+.top{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:10px max(2vw,12px);background:var(--navy);color:#fff}
+.top b{font:700 18px/1 "Inter Tight",sans-serif}
+.tabs{display:flex;gap:4px;flex-wrap:wrap}
+.tabs button{background:transparent;color:#cfd9ea;border:0;border-radius:6px;min-height:36px}
+.tabs button[aria-selected=true]{background:#fff;color:var(--navy);font-weight:600}
+.yo{margin-left:auto;display:flex;gap:8px;align-items:center;font-size:13px;color:#cfd9ea;flex-wrap:wrap}
+.yo button{background:transparent;color:#fff;border-color:#4a6290}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between;padding:16px max(2vw,12px) 10px}
+h1{font:700 clamp(22px,2.6vw,32px)/1.05 "Inter Tight",Inter,sans-serif;margin:0}
+h2{font:700 20px/1.2 "Inter Tight",sans-serif;margin:0 0 4px}
+.sub{color:var(--mut);margin-top:4px}
+.kpis{display:flex;flex-wrap:wrap;gap:8px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;min-width:104px}
+.kpi b{display:block;font:700 22px/1.1 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums}
+.kpi span{color:var(--mut);font-size:12px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:8px max(2vw,12px);background:var(--panel);border-block:1px solid var(--line);position:sticky;top:0;z-index:5}
+label.f{display:flex;gap:6px;align-items:center;color:var(--mut);font-size:13px}
+select,input,button,textarea{font:inherit;font-size:14px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;min-height:36px;padding:4px 10px}
+button{cursor:pointer;background:var(--panel)}button:hover{border-color:var(--navy)}button:disabled{opacity:.5;cursor:default}
+button.pri{background:var(--navy);color:#fff;border-color:var(--navy)}
+button.del{color:var(--red)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip{border-radius:16px;padding:4px 12px;min-height:32px}.chip[aria-pressed=true]{background:var(--navy);color:#fff;border-color:var(--navy)}
+.grp{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.grp>span{color:var(--mut);font-size:13px}
+.wrap{overflow:auto;max-height:calc(100vh - 200px);margin:10px max(2vw,12px) 16px;border:1px solid var(--line);background:var(--panel)}
+.card .wrap{margin:10px 0 0}
+table{border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums;width:max-content;min-width:100%}
+th,td{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:3px 8px;white-space:nowrap}
+thead th{position:sticky;top:0;z-index:3;background:var(--navy);color:#fff;font-weight:600;font-size:12.5px;text-align:center;white-space:normal;min-width:70px;padding:6px}
+td.n{text-align:right}td.c{text-align:center}
+td.h{position:sticky;background:var(--panel);z-index:1;vertical-align:middle}
+td.v{left:0;min-width:104px;font-weight:600}td.k{left:104px;min-width:128px}
+thead th.h{z-index:4;position:sticky}thead th.v{left:0}thead th.k{left:104px}
+td.cl{min-width:250px;text-align:center}td.pe{color:var(--mut);text-align:center}
+.tg{border:0;background:none;min-height:0;padding:0 4px;color:var(--mut);font:600 13px/1 Inter,sans-serif}
+tr.t1 td{background:var(--t1);font-weight:700}tr.t2 td{background:var(--t2);font-weight:700}
+tr.t3 td{background:var(--t3);font-weight:700;color:#06233a;position:sticky;bottom:0;z-index:2}
+tr.t1 td.h{background:var(--t1)}tr.t2 td.h{background:var(--t2)}
+td.hm{color:#14202e}
+td.fr{position:relative;color:#14202e;z-index:0}td.fr i{position:absolute;inset:2px auto 2px 0;background:linear-gradient(90deg,#ffb628,#ffc95c);z-index:-1}
+td.co{color:var(--red);font-weight:600}td.co.x{background:light-dark(#fde3e1,#4a1f1d)}
+.empty{padding:40px;text-align:center;color:var(--mut)}
+.note{color:var(--mut);font-size:12px;padding:0 max(2vw,12px) 20px}
+.sec{padding:16px max(2vw,12px)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+.msg{padding:8px 12px;border-radius:6px;margin-top:10px}.msg.ok{background:light-dark(#e6f4ea,#173b24)}.msg.err{background:light-dark(#fde3e1,#4a1f1d)}
+table.ed td{padding:2px 4px}table.ed input,table.ed select{min-height:30px;padding:2px 6px;width:100%}table.ed input.w{width:150px}
+tr.cambio td{background:light-dark(#fff6d6,#3a3214)}
+.login{max-width:380px;margin:12vh auto;padding:28px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.login label{display:block;margin-top:12px;color:var(--mut);font-size:13px}.login input{width:100%;margin-top:4px;font-size:16px}
+.login button{width:100%;margin-top:18px}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);width:min(560px,92vw)}
+dialog::backdrop{background:#0008}dialog input,dialog textarea{width:100%}
+.tv .top,.tv header,.tv .note{display:none}.tv .wrap{max-height:calc(100vh - 56px);margin:4px}.tv table{font-size:16px}
+@media(max-width:600px){.wrap{max-height:none}td.cl{min-width:170px}.kpi{min-width:88px}.yo{margin-left:0}}
+</style>
+</head>
+<body>
+
+<form class="login" id="vLogin" hidden>
+  <h2>Avance de atención</h2>
+  <div class="sub">Crepier · DINET. Ingresa con tu usuario.</div>
+  <label>Correo <input type="email" id="lEmail" autocomplete="username" required></label>
+  <label>Contraseña <input type="password" id="lPass" autocomplete="current-password" required></label>
+  <button class="pri" id="lBtn">Ingresar</button>
+  <div id="lMsg"></div>
+</form>
+
+<div id="vSinRol" class="login" hidden>
+  <h2>Sin acceso todavía</h2>
+  <p class="sub">Tu usuario existe, pero aún no tiene un rol asignado. Pide al administrador que te habilite.</p>
+  <button data-a="salir">Salir</button>
+</div>
+
+<div id="vApp" hidden>
+  <nav class="top">
+    <b>Avance de atención</b>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-t="avance" aria-selected="true">Avance</button>
+      <button role="tab" data-t="plan" data-rol="admin planificacion">Plan de despacho</button>
+      <button role="tab" data-t="historial" data-rol="admin">Historial</button>
+      <button role="tab" data-t="usuarios" data-rol="admin">Usuarios</button>
+    </div>
+    <div class="yo"><span id="yo"></span><button data-a="clave">Cambiar contraseña</button><button data-a="salir">Salir</button></div>
+  </nav>
+
+  <section id="tAvance">
+    <header>
+      <div><h1>Avance de atención · Crepier</h1><div class="sub" id="estado">Cargando datos…</div></div>
+      <div class="kpis" id="kpis"></div>
+    </header>
+    <div class="bar" role="toolbar" aria-label="Filtros">
+      <label class="f">Fecha programada <select id="fFecha"></select></label>
+      <div class="grp"><span>Estatus</span><div class="chips" id="fEst"></div></div>
+      <label class="f">Canal <select id="fCanal"><option value="">Todos</option></select></label>
+      <input type="search" id="fBus" placeholder="Buscar cliente u OT" aria-label="Buscar cliente u OT">
+      <div class="grp"><span>Abrir hasta</span>
+        <button data-n="1">Ventana</button><button data-n="2">Canal</button><button data-n="3">Cliente</button><button data-n="4">Pedido</button></div>
+      <button data-a="xls">Descargar Excel</button>
+      <button data-a="tv" title="Pantalla completa para la TV">Modo TV</button>
+    </div>
+    <div class="wrap" id="wrap"><div class="empty">Cargando…</div></div>
+    <p class="note">Avances: Liberación / Unidades · Picking / Liberación · Fill Rate = Picking / Unidades · PTS / Picking · Check Out / PTS · VAS / Check Out · Liquidación / VAS. Pedidos = OTs distintas.</p>
+  </section>
+
+  <section id="tPlan" class="sec" hidden>
+    <div class="card">
+      <h2>Subir plan desde Excel</h2>
+      <div class="sub">Hoja con las columnas: Fecha programada de carga, Pedido, Hora programada de carga, Zona, Ruta, Estatus de VAS, Estatus de despacho, Hora programada de Picking. <b>Reemplaza el plan de las fechas que vengan en el archivo.</b></div>
+      <div class="grp" style="margin-top:10px"><input type="file" id="pFile" accept=".xlsx,.xls,.csv"><button data-a="pegar">…o pegar desde Excel</button></div>
+      <div id="pPrev"></div>
+    </div>
+    <div class="card">
+      <h2>Plan cargado</h2>
+      <div class="grp"><label class="f">Desde <input type="date" id="pDesde"></label><label class="f">Hasta <input type="date" id="pHasta"></label>
+        <input type="search" id="pBus" placeholder="Buscar OT" aria-label="Buscar OT"><button data-a="pver">Ver</button><button data-a="padd">+ Agregar fila</button></div>
+      <div id="pMsg"></div>
+      <div class="wrap" id="pTabla"><div class="empty">Elige las fechas y pulsa Ver.</div></div>
+    </div>
+  </section>
+
+  <section id="tHistorial" class="sec" hidden>
+    <div class="card"><h2>Historial de cambios del plan</h2><div class="sub">Quién subió o editó el plan, cuándo y qué cambió.</div>
+      <div class="wrap" id="hTabla"><div class="empty">Cargando…</div></div></div>
+  </section>
+
+  <section id="tUsuarios" class="sec" hidden>
+    <div class="card"><h2>Usuarios</h2>
+      <div class="sub">Para crear uno: Supabase → Authentication → Users → Add user → Create new user (correo + contraseña temporal, con Auto Confirm). Aparece aquí sin rol: asígnale uno y guarda.</div>
+      <div id="uMsg"></div>
+      <div class="wrap" id="uTabla"><div class="empty">Cargando…</div></div></div>
+  </section>
+</div>
+
+<dialog id="dlg"><form method="dialog" id="dlgF"></form></dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+{
+// ================= configuración =================
+const SUPABASE_URL = 'https://ffluoxqupzhgbisshvlx.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_ESwViVldLbQsdcvWfr-Jqg_zvyBoSuN';   // clave pública (no es secreta)
+const REFRESCO_MIN = 5;
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {db:{schema:'web'}, auth:{persistSession:true, autoRefreshToken:true}});
+
+const ORDEN_V = ['Madrugada','Mañana','Mediodía','Tarde','Noche','Trasnoche','Adicional','(sin ventana)'];
+const ESTATUS = ['Atendido','No atendido','Adicional','Programado'];
+const ROLES = {admin:'Admin', planificacion:'Planificación', visualizacion:'Visualización'};
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf = new Intl.NumberFormat('es-PE');
+const p2 = n => String(n).padStart(2,'0');
+const iso = d => `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`;
+const hoy = () => iso(new Date());
+const masDias = n => { const d=new Date(); d.setDate(d.getDate()+n); return iso(d); };
+const fdt = s => s ? `${s.slice(8,10)}/${s.slice(5,7)}/${s.slice(0,4)} ${s.slice(11,19)}` : '';
+const fd = s => s ? `${s.slice(8,10)}/${s.slice(5,7)}/${s.slice(0,4)}` : '';
+const msg = (el, t, ok) => { $(el).innerHTML = t ? `<div class="msg ${ok?'ok':'err'}">${esc(t)}</div>` : ''; };
+const errTxt = e => /permiso|42501/i.test(e?.message||'') ? 'No tienes permiso para esto.' : (e?.message || String(e));
+
+// Supabase devuelve máximo 1000 filas por consulta: se pide por páginas
+async function todo(armar){
+  const out = [];
+  for (let i=0;;i+=1000){ const {data,error} = await armar().range(i, i+999); if (error) throw error;
+    out.push(...data); if (data.length < 1000) return out; }
+}
+
+// ================= sesión =================
+let PERFIL = null, timer = null;
+async function iniciar(){
+  const {data:{session}} = await sb.auth.getSession();
+  if (!session){ mostrar('login'); return; }
+  const {data, error} = await sb.rpc('mi_perfil');
+  if (error || !data){ mostrar('sinrol'); return; }
+  PERFIL = data;
+  $('#yo').textContent = `${data.nombre || data.email} · ${ROLES[data.rol]}`;
+  document.querySelectorAll('[data-rol]').forEach(b => b.hidden = !b.dataset.rol.split(' ').includes(data.rol));
+  mostrar('app'); tab('avance'); cargar();
+  clearInterval(timer); timer = setInterval(cargar, REFRESCO_MIN*60*1000);
+}
+function mostrar(v){ $('#vLogin').hidden = v!=='login'; $('#vSinRol').hidden = v!=='sinrol'; $('#vApp').hidden = v!=='app'; }
+$('#vLogin').addEventListener('submit', async e => {
+  e.preventDefault(); $('#lBtn').disabled = true; msg('#lMsg');
+  const {error} = await sb.auth.signInWithPassword({email:$('#lEmail').value.trim(), password:$('#lPass').value});
+  $('#lBtn').disabled = false;
+  if (error) msg('#lMsg', /invalid/i.test(error.message) ? 'Correo o contraseña incorrectos.' : error.message);
+  else { $('#lPass').value=''; iniciar(); }
+});
+function tab(t){
+  document.querySelectorAll('[data-t]').forEach(b => b.setAttribute('aria-selected', b.dataset.t===t));
+  for (const s of ['avance','plan','historial','usuarios']) $('#t'+s[0].toUpperCase()+s.slice(1)).hidden = s!==t;
+  if (t==='historial') verHistorial();
+  if (t==='usuarios') verUsuarios();
+  if (t==='plan' && !$('#pDesde').value){ $('#pDesde').value = hoy(); $('#pHasta').value = masDias(1); verPlan(); }
+}
+
+// ================= AVANCE =================
+let DATA = [], ACT = null, depth = 3;
+const abiertos = new Map(), est = new Set(ESTATUS);
+const dv = (a,b) => b ? a/b : 0;   // como IFERROR(...;0) del Excel
+const M = [
+  ['pedidos','Pedidos','i'], ['u','Unidades','i'], ['lib','Liberación','i'],
+  ['a_lib','Avance liberación','h1',g=>dv(g.lib,g.u)],
+  ['pick','Picking','i'], ['a_pick','Avance Picking','h1',g=>dv(g.pick,g.lib)],
+  ['fr','Fill Rate Picking','b',g=>dv(g.pick,g.u)], ['hp','Última hora de Picking','d'],
+  ['cortos','Cortos','x'], ['pts','PTS','i'], ['a_pts','Avance PTS','h0',g=>dv(g.pts,g.pick)],
+  ['co','Check Out','i'], ['a_co','Avance Check Out','h1',g=>dv(g.co,g.pts)],
+  ['vas','VAS','i'], ['a_vas','Avance VAS','h1',g=>dv(g.vas,g.co)],
+  ['liq','Liquidación','i'], ['a_liq','Avance liquidación','h1',g=>dv(g.liq,g.vas)]];
+function heat(p){ const t=Math.max(0,Math.min(1,p));
+  const [a,b,u] = t<.5 ? [[248,105,107],[255,235,132],t/.5] : [[255,235,132],[99,190,123],(t-.5)/.5];
+  return `rgb(${a.map((x,i)=>Math.round(x+(b[i]-x)*u)).join(',')})`; }
+
+async function cargar(){
+  try{
+    const rows = await todo(() => sb.from('reporte_avance').select('*').gte('fecha', masDias(-40)).order('fecha').order('pedido').order('estatus').order('ventana'));
+    const {data:u} = await sb.from('ultima_actualizacion').select('*');
+    DATA = rows.map(o => ({fecha:o.fecha,estatus:o.estatus,ventana:o.ventana,canal:o.canal,cliente:o.cliente,pedido:o.pedido,
+      u:+o.unidades||0,lib:+o.liberacion||0,pick:+o.picking||0,hp:o.ult_picking||'',cortos:+o.cortos||0,pts:+o.pts||0,
+      co:+o.checkout||0,vas:+o.vas||0,liq:+o.liquidacion||0,desp:+o.despacho||0}));
+    ACT = u?.[0]?.actualizado || null;
+    llenarFiltros(); pintar();
+  } catch(e){
+    if (/JWT|401/i.test(e?.message||'')) { iniciar(); return; }
+    $('#estado').textContent = 'No se pudo cargar la data (' + errTxt(e) + '). Se reintentará.';
+  }
+}
+function llenarFiltros(){
+  const sel = $('#fFecha'), prev = sel.value;
+  const fechas = [...new Set(DATA.map(r=>r.fecha))].sort().reverse(), h = hoy();
+  const def = fechas.includes(h) ? h : (fechas.find(f=>f<=h) || fechas[0] || '');
+  sel.innerHTML = '<option value="">Todas</option>' + fechas.map(f=>`<option value="${esc(f)}">${esc(fd(f))}</option>`).join('');
+  sel.value = sel.dataset.ok && (prev==='' || fechas.includes(prev)) ? prev : def; sel.dataset.ok = 1;
+  const sc = $('#fCanal'), pc = sc.value;
+  sc.innerHTML = '<option value="">Todos</option>' + [...new Set(DATA.map(r=>r.canal))].sort().map(c=>`<option>${esc(c)}</option>`).join('');
+  sc.value = pc;
+  $('#fEst').innerHTML = ESTATUS.map(s=>`<button class="chip" data-e="${esc(s)}" aria-pressed="${est.has(s)}">${esc(s)}</button>`).join('');
+}
+const vacio = () => ({ped:new Set(),u:0,lib:0,pick:0,hp:'',cortos:0,pts:0,co:0,vas:0,liq:0,desp:0,hijos:new Map()});
+function suma(g,r){ g.ped.add(r.pedido); g.u+=r.u; g.lib+=r.lib; g.pick+=r.pick; g.cortos+=r.cortos; g.pts+=r.pts;
+  g.co+=r.co; g.vas+=r.vas; g.liq+=r.liq; g.desp+=r.desp; if (r.hp>g.hp) g.hp=r.hp; }
+function filtrar(){
+  const f=$('#fFecha').value, c=$('#fCanal').value, b=$('#fBus').value.trim().toUpperCase();
+  return DATA.filter(r => (!f||r.fecha===f) && est.has(r.estatus) && (!c||r.canal===c)
+    && (!b || r.cliente.toUpperCase().includes(b) || (r.pedido||'').toUpperCase().includes(b)));
+}
+function arbol(rows){
+  const raiz = vacio();
+  for (const r of rows){ let n = raiz; suma(n,r);
+    for (const k of [r.ventana, r.canal, r.cliente, r.pedido || '(sin OT)']){
+      if (!n.hijos.has(k)) n.hijos.set(k, vacio()); n = n.hijos.get(k); suma(n,r); } }
+  return raiz;
+}
+const pos = v => { const i = ORDEN_V.indexOf(v); return i<0 ? 99 : i; };
+const ordenar = (m,nivel) => [...m.entries()].sort((a,b) => nivel===0 ? pos(a[0])-pos(b[0]) : a[0].localeCompare(b[0],'es'));
+function celdas(g){
+  g.pedidos = g.ped.size;
+  return M.map(([k,,t,fn]) => {
+    const v = fn ? fn(g) : g[k];
+    if (t==='i') return `<td class="n">${v ? nf.format(v) : '-'}</td>`;
+    if (t==='x') return `<td class="n co${v?' x':''}">${v ? nf.format(v) : '-'}</td>`;
+    if (t==='d') return `<td class="c">${esc(fdt(v))}</td>`;
+    if (t==='b') return `<td class="n fr"><i style="width:${Math.min(100,v*100).toFixed(1)}%"></i>${Math.round(v*100)}%</td>`;
+    return `<td class="n hm" style="background:${heat(v)}">${(v*100).toFixed(t==='h0'?0:1)}%</td>`;
+  }).join('');
+}
+const abierto = (clave,nivel) => abiertos.has(clave) ? abiertos.get(clave) : nivel < depth;
+const tg = (clave,ab) => `<button class="tg" data-k="${esc(clave)}" aria-expanded="${ab}" aria-label="${ab?'Cerrar':'Abrir'}">${ab?'⊟':'⊞'}</button>`;
+function pintar(){
+  const rows = filtrar(), R = arbol(rows), out = [];
+  for (const [v,gv] of ordenar(R.hijos,0)){
+    const kv = v;
+    if (!abierto(kv,1)){ out.push(`<tr class="t2"><td class="h v">${tg(kv,false)}${esc(v)}</td><td colspan="3"></td>${celdas(gv)}</tr>`); continue; }
+    const bloque = [];
+    for (const [c,gc] of ordenar(gv.hijos,1)){
+      const kc = kv+'|'+c, filas = [];
+      if (!abierto(kc,2)){ bloque.push([`<td class="h k">${tg(kc,false)}${esc(c)}</td><td colspan="2"></td>${celdas(gc)}`,'t1']); continue; }
+      for (const [cl,gcl] of ordenar(gc.hijos,2)){
+        const kcl = kc+'|'+cl, acl = abierto(kcl,3);
+        filas.push([`<td class="cl">${tg(kcl,acl)}${esc(cl)}</td><td></td>${celdas(gcl)}`,'']);
+        if (acl) for (const [p,gp] of ordenar(gcl.hijos,3)) filas.push([`<td></td><td class="pe">${esc(p)}</td>${celdas(gp)}`,'']);
+      }
+      filas[0][0] = `<td class="h k" rowspan="${filas.length}">${tg(kc,true)}${esc(c)}</td>` + filas[0][0];
+      bloque.push(...filas, [`<td colspan="3" class="c">Total ${esc(c)}</td>${celdas(gc)}`,'t1']);
+    }
+    bloque[0][0] = `<td class="h v" rowspan="${bloque.length}">${tg(kv,true)}${esc(v)}</td>` + bloque[0][0];
+    out.push(...bloque.map(([h,cls]) => `<tr class="${cls}">${h}</tr>`));
+    out.push(`<tr class="t2"><td colspan="4" class="c">Total ${esc(v)}</td>${celdas(gv)}</tr>`);
+  }
+  if (!rows.length) $('#wrap').innerHTML = '<div class="empty">No hay OTs con estos filtros.</div>';
+  else { out.push(`<tr class="t3"><td colspan="4" class="c">TOTAL</td>${celdas(R)}</tr>`);
+    $('#wrap').innerHTML = `<table><thead><tr><th class="h v">Ventana horaria</th><th class="h k">Canal</th><th>Cliente</th><th>Pedido</th>${M.map(m=>`<th>${esc(m[1])}</th>`).join('')}</tr></thead><tbody>${out.join('')}</tbody></table>`; }
+  R.pedidos = R.ped.size;
+  $('#kpis').innerHTML = [['OTs',nf.format(R.pedidos)],['Unidades',nf.format(R.u)],
+    ['Fill rate picking',Math.round(dv(R.pick,R.u)*100)+'%'],['Liquidado',Math.round(dv(R.liq,R.u)*100)+'%'],['Cortos',nf.format(R.cortos)]]
+    .map(([t,v])=>`<div class="kpi"><b>${esc(v)}</b><span>${esc(t)}</span></div>`).join('');
+  $('#estado').textContent = 'En vivo' + (ACT ? ' · data del W4W cargada ' + fdt(ACT) : '') + ` · se refresca cada ${REFRESCO_MIN} min`;
+}
+function descargar(nombre, filas){
+  const q = v => { const s=String(v ?? ''); return /[;"\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s; };
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿'+filas.map(f=>f.map(q).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+  a.download = nombre; document.body.append(a); a.click(); a.remove();
+}
+const exportar = () => descargar(`avance_atencion_${$('#fFecha').value || 'todas'}.csv`,
+  [['Fecha programada','Estatus','Ventana','Canal','Cliente','Pedido','Unidades','Liberación','Picking','Última hora de Picking','Cortos','PTS','Check Out','VAS','Liquidación','Despacho'],
+   ...filtrar().map(r=>[fd(r.fecha),r.estatus,r.ventana,r.canal,r.cliente,r.pedido,r.u,r.lib,r.pick,fdt(r.hp),r.cortos,r.pts,r.co,r.vas,r.liq,r.desp])]);
+
+// ================= PLAN DE DESPACHO =================
+const CAB = {'fecha programada de carga':'fecha','pedido':'pedido','hora programada de carga':'hora_carga','zona':'zona','ruta':'ruta',
+             'estatus de vas':'estatus_vas','estatus de despacho':'estatus_despacho','hora programada de picking':'hora_picking'};
+function serial(v){ // número de fecha de Excel -> {f:'YYYY-MM-DD' | null, h:'HH:MM:SS'}
+  const d = new Date(Date.UTC(1899,11,30) + Math.round(v*86400)*1000);
+  return {f: v>=1 ? `${d.getUTCFullYear()}-${p2(d.getUTCMonth()+1)}-${p2(d.getUTCDate())}` : null,
+          h: `${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}:${p2(d.getUTCSeconds())}`};
+}
+function texto(v){ // '12/11/2026 07:30' | '2026-11-12' | '07:30'
+  const s = String(v).trim(); let m;
+  if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/))) return {f:`${m[3]}-${p2(m[2])}-${p2(m[1])}`, h: m[4] ? `${p2(m[4])}:${m[5]}:${m[6]||'00'}` : null};
+  if ((m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/))) return {f:`${m[1]}-${m[2]}-${m[3]}`, h: m[4] ? `${p2(m[4])}:${m[5]}:${m[6]||'00'}` : null};
+  if ((m = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/))) return {f:null, h:`${p2(m[1])}:${m[2]}:${m[3]||'00'}`};
+  if (/^\d+([.,]\d+)?$/.test(s)) return serial(+s.replace(',', '.'));
+  return null;
+}
+const fh = v => v==null || v==='' ? null : (typeof v==='number' ? serial(v) : texto(v));
+const txt = v => v==null || String(v).trim()==='' ? null : String(v).trim();
+function normalizar(matriz){
+  const cab = (matriz[0]||[]).map(h => CAB[String(h??'').trim().toLowerCase()]);
+  if (!cab.includes('pedido') || !cab.includes('fecha')) throw new Error('No encuentro las columnas "Pedido" y "Fecha programada de carga" en la primera fila.');
+  const filas = [], errores = [], vistos = new Set();
+  matriz.slice(1).forEach((r,i) => {
+    if (!r || r.every(c => c==null || c==='')) return;
+    const o = {}; cab.forEach((k,j) => { if (k) o[k] = r[j]; });
+    const f = fh(o.fecha), hc = fh(o.hora_carga), hp = fh(o.hora_picking);
+    const fila = {pedido: txt(o.pedido), fecha: f?.f || null,
+      hora_carga: hc && (hc.f || f?.f) ? `${hc.f || f.f} ${hc.h || '00:00:00'}` : null, hora_picking: hp?.h || null,
+      zona: txt(o.zona), ruta: txt(o.ruta), estatus_vas: txt(o.estatus_vas), estatus_despacho: txt(o.estatus_despacho)};
+    if (!fila.pedido || !fila.fecha){ errores.push(`Fila ${i+2}: falta pedido o fecha (no se sube)`); return; }
+    const k = fila.pedido+'|'+fila.fecha+'|'+fila.hora_carga;
+    if (vistos.has(k)) errores.push(`Fila ${i+2}: ${fila.pedido} repetido el ${fd(fila.fecha)}`);
+    vistos.add(k); filas.push(fila);
+  });
+  return {filas, errores};
+}
+let SUBIDA = null;
+function previa(m){
+  try { SUBIDA = normalizar(m); } catch(e){ SUBIDA = null; $('#pPrev').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+  const {filas, errores} = SUBIDA, fechas = [...new Set(filas.map(f=>f.fecha))].sort();
+  $('#pPrev').innerHTML = `<div class="msg ${errores.length?'err':'ok'}">${nf.format(filas.length)} filas válidas · ${fechas.length} fecha(s): ${esc(fechas.map(fd).join(', '))}
+    ${errores.length ? `<br>${errores.length} aviso(s): ${esc(errores.slice(0,5).join(' · '))}${errores.length>5?' …':''}` : ''}</div>
+    ${filas.length ? `<div class="grp" style="margin-top:10px"><button class="pri" data-a="psubir">Reemplazar el plan de esas fechas</button><button data-a="pcancel">Cancelar</button></div>` : ''}`;
+}
+$('#pFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { const wb = XLSX.read(await f.arrayBuffer(), {cellDates:false});
+    const ws = wb.Sheets['Hoja1'] || wb.Sheets[wb.SheetNames[0]];
+    previa(XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:null}));
+  } catch(err){ $('#pPrev').innerHTML = `<div class="msg err">No pude leer el archivo: ${esc(err.message)}</div>`; }
+});
+async function subir(){
+  document.querySelectorAll('[data-a=psubir]').forEach(b => b.disabled = true);
+  const {data, error} = await sb.rpc('plan_subir', {p_filas: SUBIDA.filas});
+  if (error){ $('#pPrev').innerHTML = `<div class="msg err">${esc(errTxt(error))}</div>`; return; }
+  $('#pPrev').innerHTML = `<div class="msg ok">Plan guardado: ${nf.format(data.insertadas)} filas (antes había ${nf.format(data.borradas)}) para ${esc((data.fechas||[]).map(fd).join(', '))}.</div>`;
+  SUBIDA = null; $('#pFile').value = ''; verPlan(); cargar();
+}
+let PLAN = [];
+const CAMPOS = [['pedido','Pedido','w'],['fecha','Fecha','date'],['hora_carga','Hora carga','time'],['hora_picking','Hora picking','time'],
+  ['zona','Zona'],['ruta','Ruta'],['estatus_vas','Estatus VAS'],['estatus_despacho','Estatus despacho']];
+const valor = (r,k) => k==='hora_carga' ? (r.hora_carga||'').slice(11,16) : k==='hora_picking' ? (r.hora_picking||'').slice(0,5) : (r[k] ?? '');
+async function verPlan(){
+  msg('#pMsg');
+  try { PLAN = await todo(() => sb.rpc('plan_listar', {p_desde:$('#pDesde').value, p_hasta:$('#pHasta').value})); }
+  catch(e){ msg('#pMsg', errTxt(e)); return; }
+  pintarPlan();
+}
+function pintarPlan(){
+  const b = $('#pBus').value.trim().toUpperCase(), filas = PLAN.filter(r => !b || (r.pedido||'').toUpperCase().includes(b));
+  $('#pTabla').innerHTML = filas.length ? `<table class="ed"><thead><tr>${CAMPOS.map(c=>`<th>${c[1]}</th>`).join('')}<th>Última edición</th><th></th></tr></thead><tbody>${
+    filas.map(r => `<tr data-id="${esc(r.id ?? '')}" class="${r.id?'':'cambio'}">${CAMPOS.map(([k,,t]) => `<td><input data-c="${k}" ${t==='date'?'type="date"':t==='time'?'type="time"':''} class="${t==='w'?'w':''}" value="${esc(valor(r,k))}"></td>`).join('')}
+      <td class="c" style="color:var(--mut);font-size:12px">${esc(r.actualizado_por||'')}<br>${esc(r.actualizado_en ? new Date(r.actualizado_en).toLocaleString('es-PE') : '')}</td>
+      <td><button data-a="pguardar" ${r.id?'disabled':''}>Guardar</button> <button class="del" data-a="pborrar">Borrar</button></td></tr>`).join('')}</tbody></table>`
+    : '<div class="empty">No hay plan para esas fechas.</div>';
+  $('#pMsg').innerHTML = `<div class="sub">${nf.format(filas.length)} filas</div>`;
+}
+const filaDe = tr => { const o = {}; tr.querySelectorAll('[data-c]').forEach(i => o[i.dataset.c] = i.value || null);
+  if (o.hora_carga) o.hora_carga = `${o.fecha} ${o.hora_carga}:00`; if (o.hora_picking) o.hora_picking += ':00'; return o; };
+$('#pTabla').addEventListener('input', e => { const tr = e.target.closest('tr'); if (!tr) return; tr.classList.add('cambio'); tr.querySelector('[data-a=pguardar]').disabled = false; });
+async function guardarFila(tr){
+  const f = filaDe(tr), id = tr.dataset.id;
+  if (!f.pedido || !f.fecha) return msg('#pMsg', 'Pedido y fecha son obligatorios.');
+  const {error} = id ? await sb.rpc('plan_editar', {p_id:+id, p_fila:f}) : await sb.rpc('plan_agregar', {p_fila:f});
+  if (error) return msg('#pMsg', errTxt(error));
+  await verPlan(); msg('#pMsg', `Guardado ${f.pedido}.`, true); cargar();
+}
+async function borrarFila(tr){
+  const id = tr.dataset.id; if (!id){ PLAN = PLAN.filter(r => r.id); pintarPlan(); return; }
+  if (!await confirmar(`¿Borrar ${tr.querySelector('[data-c=pedido]').value} del plan?`)) return;
+  const {error} = await sb.rpc('plan_borrar', {p_id:+id});
+  if (error) msg('#pMsg', errTxt(error)); else { verPlan(); cargar(); }
+}
+
+// ================= HISTORIAL =================
+async function verHistorial(){
+  const {data, error} = await sb.rpc('historial', {p_limite:500});
+  if (error){ $('#hTabla').innerHTML = `<div class="empty">${esc(errTxt(error))}</div>`; return; }
+  const cambios = h => {
+    if (h.accion==='SUBIDA'){ const a = new Set((h.antes?.detalle||[]).map(x=>x.pedido)), d = new Set((h.despues?.detalle||[]).map(x=>x.pedido));
+      const nuevos = [...d].filter(x=>!a.has(x)), fuera = [...a].filter(x=>!d.has(x));
+      return `Fechas ${esc((h.despues?.fechas||[]).map(fd).join(', '))}: ${h.antes?.filas ?? 0} → ${h.despues?.filas ?? 0} filas · +${nuevos.length} OTs nuevas, −${fuera.length} OTs quitadas${fuera.length ? ' ('+esc(fuera.slice(0,8).join(', '))+(fuera.length>8?'…':'')+')' : ''}`; }
+    if (h.accion==='EDITAR') return Object.keys(h.despues||{}).filter(k => JSON.stringify(h.antes?.[k]) !== JSON.stringify(h.despues[k]))
+      .map(k => `${esc(k.replace(/_/g,' '))}: ${esc(h.antes?.[k] ?? '—')} → <b>${esc(h.despues[k] ?? '—')}</b>`).join(' · ') || 'sin cambios';
+    const x = h.despues || h.antes || {}; return esc([x.hora_programada_carga, x.zona, x.ruta && 'ruta '+x.ruta].filter(Boolean).join(' · '));
+  };
+  $('#hTabla').innerHTML = data.length ? `<table><thead><tr><th>Cuándo</th><th>Usuario</th><th>Acción</th><th>Pedido</th><th>Fecha plan</th><th>Qué cambió</th></tr></thead><tbody>${
+    data.map(h => `<tr><td>${esc(new Date(h.en).toLocaleString('es-PE'))}</td><td>${esc(h.usuario||'')}</td><td>${esc(h.accion)}</td><td>${esc(h.pedido||'')}</td><td>${esc(fd(h.fecha))}</td><td style="white-space:normal;min-width:320px">${cambios(h)}</td></tr>`).join('')}</tbody></table>`
+    : '<div class="empty">Todavía no hay cambios registrados.</div>';
+}
+
+// ================= USUARIOS =================
+async function verUsuarios(){
+  const {data, error} = await sb.rpc('usuarios');
+  if (error){ $('#uTabla').innerHTML = `<div class="empty">${esc(errTxt(error))}</div>`; return; }
+  $('#uTabla').innerHTML = `<table class="ed"><thead><tr><th>Correo</th><th>Nombre</th><th>Rol</th><th>Activo</th><th>Último ingreso</th><th></th></tr></thead><tbody>${
+    data.map(u => `<tr data-u="${esc(u.user_id)}"><td>${esc(u.email)}</td><td><input data-c="nombre" value="${esc(u.nombre||'')}"></td>
+      <td><select data-c="rol"><option value="">Sin acceso</option>${Object.entries(ROLES).map(([k,v])=>`<option value="${k}" ${u.rol===k?'selected':''}>${v}</option>`).join('')}</select></td>
+      <td class="c"><input type="checkbox" data-c="activo" ${u.activo?'checked':''} style="min-height:0;width:auto"></td>
+      <td>${esc(u.ultimo_ingreso ? new Date(u.ultimo_ingreso).toLocaleString('es-PE') : 'nunca')}</td>
+      <td><button data-a="uguardar">Guardar</button></td></tr>`).join('')}</tbody></table>`;
+}
+async function guardarUsuario(tr){
+  const g = c => tr.querySelector(`[data-c=${c}]`);
+  const {error} = await sb.rpc('usuario_actualizar', {p_user:tr.dataset.u, p_rol:g('rol').value, p_activo:g('activo').checked, p_nombre:g('nombre').value});
+  if (error) msg('#uMsg', errTxt(error)); else { msg('#uMsg', 'Usuario actualizado.', true); verUsuarios(); }
+}
+
+// ================= diálogos =================
+function confirmar(t){ return new Promise(res => {
+  $('#dlgF').innerHTML = `<p>${esc(t)}</p><div class="grp"><button class="pri" value="si">Sí</button><button value="no">Cancelar</button></div>`;
+  $('#dlg').onclose = () => res($('#dlg').returnValue === 'si'); $('#dlg').returnValue = ''; $('#dlg').showModal(); }); }
+function pegar(){
+  $('#dlgF').innerHTML = `<h2>Pegar desde Excel</h2><p class="sub">Copia la tabla en Excel (con la fila de encabezados) y pégala aquí.</p>
+    <textarea id="pTxt" rows="10" style="font:13px monospace"></textarea>
+    <div class="grp" style="margin-top:8px"><button class="pri" value="ok">Revisar</button><button value="no">Cancelar</button></div>`;
+  $('#dlg').returnValue = '';
+  $('#dlg').onclose = () => { if ($('#dlg').returnValue==='ok') previa($('#pTxt').value.split(/\r?\n/).map(l => l.split('\t').map(c => c.trim()==='' ? null : c.trim()))); };
+  $('#dlg').showModal();
+}
+function cambiarClave(){
+  $('#dlgF').innerHTML = `<h2>Cambiar contraseña</h2><label class="f" style="display:block">Nueva contraseña<input type="password" id="c1" minlength="8" autocomplete="new-password"></label>
+    <label class="f" style="display:block;margin-top:8px">Repítela<input type="password" id="c2" autocomplete="new-password"></label><div id="cMsg"></div>
+    <div class="grp" style="margin-top:10px"><button class="pri" id="cOk" type="button">Guardar</button><button value="no">Cancelar</button></div>`;
+  $('#dlg').onclose = null; $('#dlg').showModal();
+  $('#cOk').onclick = async () => {
+    if ($('#c1').value.length < 8) return msg('#cMsg', 'Mínimo 8 caracteres.');
+    if ($('#c1').value !== $('#c2').value) return msg('#cMsg', 'No coinciden.');
+    const {error} = await sb.auth.updateUser({password:$('#c1').value});
+    if (error) msg('#cMsg', error.message); else { msg('#cMsg', 'Contraseña cambiada.', true); setTimeout(()=>$('#dlg').close(), 1200); }
+  };
+}
+
+// ================= eventos =================
+document.addEventListener('click', async e => {
+  const t = e.target.closest('button'); if (!t || t.closest('dialog')) return;
+  const a = t.dataset.a, tr = t.closest('tr');
+  if (t.dataset.t) tab(t.dataset.t);
+  else if (t.dataset.k){ abiertos.set(t.dataset.k, t.getAttribute('aria-expanded')!=='true'); pintar(); }
+  else if (t.dataset.n){ depth = +t.dataset.n; abiertos.clear(); pintar(); }
+  else if (t.dataset.e){ est.has(t.dataset.e) ? est.delete(t.dataset.e) : est.add(t.dataset.e); t.setAttribute('aria-pressed', est.has(t.dataset.e)); pintar(); }
+  else if (a==='xls') exportar();
+  else if (a==='tv'){ document.body.classList.toggle('tv'); if (document.body.classList.contains('tv')) document.documentElement.requestFullscreen?.().catch(()=>{}); }
+  else if (a==='salir'){ await sb.auth.signOut(); clearInterval(timer); location.reload(); }
+  else if (a==='clave') cambiarClave();
+  else if (a==='pegar') pegar();
+  else if (a==='psubir') subir();
+  else if (a==='pcancel'){ SUBIDA = null; $('#pPrev').innerHTML = ''; $('#pFile').value = ''; }
+  else if (a==='pver') verPlan();
+  else if (a==='padd'){ PLAN.unshift({pedido:'', fecha:$('#pDesde').value || hoy()}); pintarPlan(); }
+  else if (a==='pguardar') guardarFila(tr);
+  else if (a==='pborrar') borrarFila(tr);
+  else if (a==='uguardar') guardarUsuario(tr);
+});
+['#fFecha','#fCanal'].forEach(s => $(s).addEventListener('change', pintar));
+let tm; $('#fBus').addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(pintar, 200); });
+$('#pBus').addEventListener('input', pintarPlan);
+document.addEventListener('keydown', e => { if (e.key==='Escape') document.body.classList.remove('tv'); });
+iniciar();
+}
+</script>
+</body>
+</html>
