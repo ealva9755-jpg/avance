@@ -85,7 +85,7 @@ dialog::backdrop{background:#0008}dialog input,dialog textarea{width:100%}
 <form class="login" id="vLogin" hidden>
   <h2>Avance de atención</h2>
   <div class="sub">Crepier · DINET. Ingresa con tu usuario.</div>
-  <label>Correo <input type="email" id="lEmail" autocomplete="username" required></label>
+  <label>Usuario <input type="text" id="lEmail" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ej. jperez" required></label>
   <label>Contraseña <input type="password" id="lPass" autocomplete="current-password" required></label>
   <button class="pri" id="lBtn">Ingresar</button>
   <div id="lMsg"></div>
@@ -153,7 +153,7 @@ dialog::backdrop{background:#0008}dialog input,dialog textarea{width:100%}
 
   <section id="tUsuarios" class="sec" hidden>
     <div class="card"><h2>Usuarios</h2>
-      <div class="sub">Para crear uno: Supabase → Authentication → Users → Add user → Create new user (correo + contraseña temporal, con Auto Confirm). Aparece aquí sin rol: asígnale uno y guarda.</div>
+      <div class="sub">Para crear uno: Supabase → Authentication → Users → Add user → Create new user, con correo <b>usuario@dinet.avance</b> (ej. jperez@dinet.avance), una contraseña temporal y Auto Confirm. Entra escribiendo solo <b>jperez</b>. Aparece aquí sin rol: asígnale uno y guarda.</div>
       <div id="uMsg"></div>
       <div class="wrap" id="uTabla"><div class="empty">Cargando…</div></div></div>
   </section>
@@ -169,6 +169,9 @@ dialog::backdrop{background:#0008}dialog input,dialog textarea{width:100%}
 const SUPABASE_URL = 'https://ffluoxqupzhgbisshvlx.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_ESwViVldLbQsdcvWfr-Jqg_zvyBoSuN';   // clave pública (no es secreta)
 const REFRESCO_MIN = 5;
+const DOMINIO = 'dinet.avance';   // "jperez" -> jperez@dinet.avance (correo interno, no recibe correos)
+const aCorreo = u => { u = u.trim().toLowerCase(); return u.includes('@') ? u : `${u}@${DOMINIO}`; };
+const aUsuario = e => (e || '').endsWith('@'+DOMINIO) ? e.slice(0, -(DOMINIO.length+1)) : (e || '');
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {db:{schema:'web'}, auth:{persistSession:true, autoRefreshToken:true}});
 
 const ORDEN_V = ['Madrugada','Mañana','Mediodía','Tarde','Noche','Trasnoche','Adicional','(sin ventana)'];
@@ -201,10 +204,10 @@ async function iniciar(){
   const {data, error} = await sb.rpc('mi_perfil');
   if (error || !data){
     $('#srTxt').textContent = error ? 'No se pudo revisar tu acceso.' : 'Tu usuario existe, pero aún no tiene un rol asignado. Pide al administrador que te habilite.';
-    $('#srErr').textContent = error ? `Detalle técnico: ${error.code || ''} ${error.message || ''} (${session.user.email})` : `Usuario: ${session.user.email}`;
+    $('#srErr').textContent = error ? `Detalle técnico: ${error.code || ''} ${error.message || ''} (${aUsuario(session.user.email)})` : `Usuario: ${aUsuario(session.user.email)}`;
     mostrar('sinrol'); return; }
   PERFIL = data;
-  $('#yo').textContent = `${data.nombre || data.email} · ${ROLES[data.rol]}`;
+  $('#yo').textContent = `${data.nombre || aUsuario(data.email)} · ${ROLES[data.rol]}`;
   document.querySelectorAll('[data-rol]').forEach(b => b.hidden = !b.dataset.rol.split(' ').includes(data.rol));
   mostrar('app'); tab('avance'); cargar();
   clearInterval(timer); timer = setInterval(cargar, REFRESCO_MIN*60*1000);
@@ -212,9 +215,9 @@ async function iniciar(){
 function mostrar(v){ $('#vLogin').hidden = v!=='login'; $('#vSinRol').hidden = v!=='sinrol'; $('#vApp').hidden = v!=='app'; }
 $('#vLogin').addEventListener('submit', async e => {
   e.preventDefault(); $('#lBtn').disabled = true; msg('#lMsg');
-  const {error} = await sb.auth.signInWithPassword({email:$('#lEmail').value.trim(), password:$('#lPass').value});
+  const {error} = await sb.auth.signInWithPassword({email:aCorreo($('#lEmail').value), password:$('#lPass').value});
   $('#lBtn').disabled = false;
-  if (error) msg('#lMsg', /invalid/i.test(error.message) ? 'Correo o contraseña incorrectos.' : error.message);
+  if (error) msg('#lMsg', /invalid/i.test(error.message) ? 'Usuario o contraseña incorrectos.' : error.message);
   else { $('#lPass').value=''; iniciar(); }
 });
 function tab(t){
@@ -452,8 +455,8 @@ async function verHistorial(){
 async function verUsuarios(){
   const {data, error} = await sb.rpc('usuarios');
   if (error){ $('#uTabla').innerHTML = `<div class="empty">${esc(errTxt(error))}</div>`; return; }
-  $('#uTabla').innerHTML = `<table class="ed"><thead><tr><th>Correo</th><th>Nombre</th><th>Rol</th><th>Activo</th><th>Último ingreso</th><th></th></tr></thead><tbody>${
-    data.map(u => `<tr data-u="${esc(u.user_id)}"><td>${esc(u.email)}</td><td><input data-c="nombre" value="${esc(u.nombre||'')}"></td>
+  $('#uTabla').innerHTML = `<table class="ed"><thead><tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Activo</th><th>Último ingreso</th><th></th></tr></thead><tbody>${
+    data.map(u => `<tr data-u="${esc(u.user_id)}"><td>${esc(aUsuario(u.email))}</td><td><input data-c="nombre" value="${esc(u.nombre||'')}"></td>
       <td><select data-c="rol"><option value="">Sin acceso</option>${Object.entries(ROLES).map(([k,v])=>`<option value="${k}" ${u.rol===k?'selected':''}>${v}</option>`).join('')}</select></td>
       <td class="c"><input type="checkbox" data-c="activo" ${u.activo?'checked':''} style="min-height:0;width:auto"></td>
       <td>${esc(u.ultimo_ingreso ? new Date(u.ultimo_ingreso).toLocaleString('es-PE') : 'nunca')}</td>
