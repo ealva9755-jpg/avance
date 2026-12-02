@@ -93,8 +93,10 @@ dialog::backdrop{background:#0008}dialog input,dialog textarea{width:100%}
 
 <div id="vSinRol" class="login" hidden>
   <h2>Sin acceso todavía</h2>
-  <p class="sub">Tu usuario existe, pero aún no tiene un rol asignado. Pide al administrador que te habilite.</p>
-  <button data-a="salir">Salir</button>
+  <p class="sub" id="srTxt">Tu usuario existe, pero aún no tiene un rol asignado. Pide al administrador que te habilite.</p>
+  <p class="sub" id="srErr" style="font-size:12px"></p>
+  <button data-a="reintentar" class="pri">Reintentar</button>
+  <button data-a="salir" style="margin-top:8px">Salir</button>
 </div>
 
 <div id="vApp" hidden>
@@ -197,7 +199,10 @@ async function iniciar(){
   const {data:{session}} = await sb.auth.getSession();
   if (!session){ mostrar('login'); return; }
   const {data, error} = await sb.rpc('mi_perfil');
-  if (error || !data){ mostrar('sinrol'); return; }
+  if (error || !data){
+    $('#srTxt').textContent = error ? 'No se pudo revisar tu acceso.' : 'Tu usuario existe, pero aún no tiene un rol asignado. Pide al administrador que te habilite.';
+    $('#srErr').textContent = error ? `Detalle técnico: ${error.code || ''} ${error.message || ''} (${session.user.email})` : `Usuario: ${session.user.email}`;
+    mostrar('sinrol'); return; }
   PERFIL = data;
   $('#yo').textContent = `${data.nombre || data.email} · ${ROLES[data.rol]}`;
   document.querySelectorAll('[data-rol]').forEach(b => b.hidden = !b.dataset.rol.split(' ').includes(data.rol));
@@ -488,6 +493,7 @@ function cambiarClave(){
 // ================= eventos =================
 document.addEventListener('click', async e => {
   const t = e.target.closest('button'); if (!t || t.closest('dialog')) return;
+  if (t.closest('#vSinRol') && !t.dataset.a) return;
   const a = t.dataset.a, tr = t.closest('tr');
   if (t.dataset.t) tab(t.dataset.t);
   else if (t.dataset.k){ abiertos.set(t.dataset.k, t.getAttribute('aria-expanded')!=='true'); pintar(); }
@@ -495,6 +501,7 @@ document.addEventListener('click', async e => {
   else if (t.dataset.e){ est.has(t.dataset.e) ? est.delete(t.dataset.e) : est.add(t.dataset.e); t.setAttribute('aria-pressed', est.has(t.dataset.e)); pintar(); }
   else if (a==='xls') exportar();
   else if (a==='tv'){ document.body.classList.toggle('tv'); if (document.body.classList.contains('tv')) document.documentElement.requestFullscreen?.().catch(()=>{}); }
+  else if (a==='reintentar') iniciar();
   else if (a==='salir'){ await sb.auth.signOut(); clearInterval(timer); location.reload(); }
   else if (a==='clave') cambiarClave();
   else if (a==='pegar') pegar();
