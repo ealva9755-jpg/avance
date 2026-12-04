@@ -17,7 +17,7 @@ const APP = (() => {
   const dia = f => f ? `${DIAS[new Date(f + 'T12:00').getDay()]} ${fd(f)}` : '';
   const aCorreo = u => { u = u.trim().toLowerCase(); return u.includes('@') ? u : `${u}@${DOMINIO}`; };
   const aUsuario = e => (e || '').endsWith('@' + DOMINIO) ? e.slice(0, -(DOMINIO.length + 1)) : (e || '');
-  const ROLES = {admin:'Admin', planificacion:'Planificación', visualizacion:'Visualización'};
+  const ROLES = {admin:'Admin', planificacion:'Planificación', visualizacion:'Visualización', aco_supervisor:'ACO supervisor', aco_operario:'ACO operario'};
   const errTxt = e => /permiso|42501/i.test(e?.message || '') ? 'No tienes permiso para esto.' : (e?.message || String(e));
   const msg = (el, t, ok) => { $(el).innerHTML = t ? `<div class="msg ${ok ? 'ok' : 'err'}">${esc(t)}</div>` : ''; };
   // Supabase devuelve máximo 1000 filas por consulta: se pide por páginas
@@ -45,7 +45,7 @@ const APP = (() => {
     PERFIL = data;
     $('#yo').textContent = `${data.nombre || aUsuario(data.email)} · ${ROLES[data.rol]}`;
     document.querySelectorAll('[data-rol]').forEach(b => b.hidden = !b.dataset.rol.split(' ').includes(data.rol));
-    mostrar('app'); tab('Avance');
+    mostrar('app'); tab({aco_operario:'Escaner'}[data.rol] || 'Avance');
   }
   function mostrar(v){ $('#vLogin').hidden = v !== 'login'; $('#vSinRol').hidden = v !== 'sinrol'; $('#vApp').hidden = v !== 'app'; }
   $('#vLogin').addEventListener('submit', async e => {
@@ -59,7 +59,8 @@ const APP = (() => {
   function tab(t){
     actual = t;
     document.querySelectorAll('[data-t]').forEach(b => b.setAttribute('aria-selected', b.dataset.t === t));
-    for (const s of ['Avance','Plan','Usuarios']) $('#sec' + s).hidden = s !== t;
+    for (const s of ['Avance','Plan','Usuarios','Aco','Escaner','Maestros']) $('#sec' + s).hidden = s !== t;
+    if (['Aco','Escaner','Maestros'].includes(t)) window.ACO?.mostrar(t);
     if (t === 'Avance') window.AVANCE?.mostrar();
     if (t === 'Plan') window.PLAN?.mostrar();
     if (t === 'Usuarios') verUsuarios();

@@ -32,8 +32,11 @@
   <nav class="top">
     <b>Avance de atención</b>
     <div class="tabs" role="tablist">
-      <button role="tab" data-t="Avance" aria-selected="true">Avance</button>
+      <button role="tab" data-t="Avance" aria-selected="true" data-rol="admin planificacion visualizacion aco_supervisor">Avance</button>
       <button role="tab" data-t="Plan" data-rol="admin planificacion">Plan de despachos</button>
+      <button role="tab" data-t="Aco" data-rol="admin aco_supervisor">Acondicionado</button>
+      <button role="tab" data-t="Escaner" data-rol="admin aco_supervisor aco_operario">Escáner</button>
+      <button role="tab" data-t="Maestros" data-rol="admin aco_supervisor">Maestros ACO</button>
       <button role="tab" data-t="Usuarios" data-rol="admin">Usuarios</button>
     </div>
     <div class="yo"><span id="yo"></span><button data-a="clave">Cambiar contraseña</button><button data-a="salir">Salir</button></div>
@@ -165,6 +168,10 @@
 </div></dialog>
   </section>
 
+  <section id="secAco" class="aco" hidden></section>
+  <section id="secEscaner" class="aco" hidden></section>
+  <section id="secMaestros" class="aco" hidden></section>
+
   <section id="secUsuarios" hidden>
     <div class="card"><h2>Usuarios</h2>
       <div class="sub">Para crear uno: Supabase → Authentication → Users → Add user → Create new user, con correo <b>usuario@dinet.avance</b> (ej. jperez@dinet.avance), una contraseña temporal y Auto Confirm. Entra escribiendo solo <b>jperez</b>. Aparece aquí sin rol: asígnale uno y guarda.</div>
@@ -179,5 +186,6 @@
 <script src="js/app.js"></script>
 <script src="js/avance.js"></script>
 <script src="js/plan.js"></script>
+<script src="js/aco.js"></script>
 </body>
 </html>
