@@ -3,8 +3,8 @@
 const {$, esc, nf, sb, errTxt, descargar, hoy} = APP;
 const rpc = async (fn, args) => { const {data, error} = await sb.rpc(fn, args); if (error) throw error; return data; };
 const CANAL_OPC = ['TIENDAS PROPIAS', 'SAGA CORNER', 'SAGA PREDIST.', 'OECHSLE', 'RIPLEY', 'ONLINE', 'INSTITUCIONAL', 'EXPORTACION', 'OTROS'];
-const ZONA_OPC = ['PICKING', 'CHECKOUT', 'CALIDAD', 'ACO', 'DESPA', 'EXPORTACION', 'TIENDAS PROPIAS', 'DEPARTAMENTAL'];
-const ORD_ZONA = ['PICKING', 'CHECKOUT', 'CALIDAD', 'ACO', 'DESPA', 'EXPORTACION', 'TIENDAS PROPIAS', 'DEPARTAMENTAL', 'SIN ASIGNAR'];
+const ZONA_OPC = ['PICKING', 'CONSOLIDADO', 'PTL', 'CHECKOUT', 'CALIDAD', 'ACO', 'DESPA', 'EXPORTACION', 'TIENDAS PROPIAS', 'DEPARTAMENTAL'];
+const ORD_ZONA = ['PICKING', 'CONSOLIDADO', 'PTL', 'CHECKOUT', 'CALIDAD', 'ACO', 'DESPA', 'EXPORTACION', 'TIENDAS PROPIAS', 'DEPARTAMENTAL', 'SIN ASIGNAR'];
 const hora = t => t ? new Date(t).toLocaleTimeString('es-PE', {hour:'2-digit', minute:'2-digit'}) : '';
 const fechaHora = t => t ? new Date(t).toLocaleString('es-PE', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}) : '';
 
@@ -44,12 +44,11 @@ function armarSup(){
       <div class="acc"><button class="btn" data-x="corte">⬇ Exportar corte</button><button class="btn" data-x="escaneos">⬇ Descargar escaneos</button></div></div>
     <div id="acoCarga"></div><div id="acoAlerta"></div>
     <div class="kpis" id="acoKpis"></div>
-    <div class="grid2">
-      <div class="card"><h2>Avance por canal <small>bultos en ACO y DESPA</small></h2>
-        <div class="leyenda"><span><i class="pt" style="background:var(--ter)"></i>Terminado</span><span><i class="pt" style="background:var(--rec)"></i>Recibido</span><span><i class="pt" style="background:var(--pend)"></i>Pendiente</span></div>
-        <div id="acoCanales"></div></div>
-      <div class="card"><h2>¿Dónde están los bultos? <small>canal × zona · clic en una cifra para filtrar</small></h2><div style="overflow:auto"><table id="acoMatriz"></table></div></div>
-    </div>
+    <div class="card" style="margin-bottom:12px">
+      <div class="acc" style="justify-content:space-between;margin-bottom:10px"><h2>Avance por etapa <small>clic en un canal o cliente para abrirlo · clic en una OT para ver sus bultos</small></h2>
+        <div class="acc"><label class="sub"><input type="checkbox" id="acoTodos" style="min-height:0"> ver canales que no pasan por VAS</label>
+          <span class="acc" role="group" aria-label="Cifra"><button class="chip" data-cif="u" aria-pressed="true">Unidades</button><button class="chip" data-cif="b" aria-pressed="false">Bultos</button></span></div></div>
+      <div class="tbl" style="max-height:560px"><table id="acoEtapas"></table></div></div>
     <div class="card"><h2>Bultos</h2>
       <div class="acc" style="margin-bottom:10px"><span id="acoChips" class="acc"></span>
         <select id="acoFCanal"></select><select id="acoFZona"></select>
@@ -63,6 +62,7 @@ function armarSup(){
   $('#acoFCanal').onchange = e => { F.canal = e.target.value; SEL.clear(); pintarSup(); };
   $('#acoFZona').onchange = e => { F.zona = e.target.value; SEL.clear(); pintarSup(); };
   $('#acoFBus').oninput = e => { F.q = e.target.value.trim().toUpperCase(); pintarTabla(); };
+  $('#acoTodos').onchange = e => { ET.todos = e.target.checked; pintarEtapas(); };
 }
 
 async function cargarSup(forzar){
@@ -87,34 +87,41 @@ function pintarSup(){
   const zonas = ORD_ZONA.filter(z => B.some(b => b.zona === z));
   // alerta de maestros
   const sc = B.filter(b => b.canal === 'SIN ASIGNAR').length, sz = B.filter(b => b.zona === 'SIN ASIGNAR').length;
-  $('#acoAlerta').innerHTML = sc || sz ? `<div class="aviso wa">⚠️ <span>${sc ? `<b>${sc}</b> bultos sin canal` : ''}${sc && sz ? ' · ' : ''}${sz ? `<b>${sz}</b> bultos en ubicaciones sin zona` : ''}.</span><button class="btn" data-x="maestros" style="margin-left:auto">Ir a Maestros →</button></div>` : '';
-  // indicadores
-  const aco = B.filter(b => b.zona === 'ACO'), base = B.filter(llego), chk = B.filter(b => b.zona === 'CHECKOUT').length;
-  const n = e => base.filter(b => b.estado === e).length, p = n('PENDIENTE'), r = n('RECIBIDO'), t = n('TERMINADO');
-  const pct = base.length ? Math.round(t * 100 / base.length) : 0;
-  $('#acoKpis').innerHTML = `
-    <div class="kpi"><div class="l">En ACO</div><div class="v">${nf.format(aco.length)}</div><div class="d">${nf.format(chk)} más en cola de checkout</div></div>
-    <div class="kpi"><div class="l">Pendientes</div><div class="v">${nf.format(p)}</div><div class="d">llegaron y nadie los escaneó</div></div>
-    <div class="kpi rec"><div class="l">Recibidos</div><div class="v">${nf.format(r)}</div><div class="d">escaneados, falta terminar</div></div>
-    <div class="kpi ter"><div class="l">Terminados</div><div class="v">${nf.format(t)}</div><div class="d">etiquetados y cerrados</div></div>
-    <div class="kpi"><div class="l">Avance</div><div class="v">${pct}%</div><div class="barra"><i style="width:${pct}%;background:var(--ter)"></i><i style="width:${base.length ? r * 100 / base.length : 0}%;background:var(--rec)"></i></div></div>`;
-  // por canal
-  $('#acoCanales').innerHTML = canales.map(c => {
-    const l = base.filter(b => b.canal === c); if (!l.length) return '';
-    const k = e => l.filter(b => b.estado === e).length, w = x => (x * 100 / l.length).toFixed(1);
-    return `<div class="crow" data-canal="${esc(c)}" title="Terminado ${k('TERMINADO')} · Recibido ${k('RECIBIDO')} · Pendiente ${k('PENDIENTE')}"><span>${esc(c)}</span>
-      <div class="stack"><i style="width:${w(k('TERMINADO'))}%;background:var(--ter)"></i><i style="width:${w(k('RECIBIDO'))}%;background:var(--rec)"></i></div>
-      <span class="num">${k('TERMINADO')}/${l.length}</span></div>`; }).join('') || '<div class="sub">Sin bultos en ACO</div>';
-  // matriz canal × zona
-  const tot = Object.fromEntries(zonas.map(z => [z, 0]));
-  $('#acoMatriz').innerHTML = `<thead><tr><th>Canal</th>${zonas.map(z => `<th class="n">${esc(z)}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>` +
-    canales.map(c => `<tr><td>${esc(c)}</td>${zonas.map(z => { const k = B.filter(b => b.canal === c && b.zona === z).length; tot[z] += k;
-      return `<td class="n ${z === 'ACO' ? 'hl' : ''} ${k ? 'clic' : ''}" ${k ? `data-mc="${esc(c)}" data-mz="${esc(z)}"` : ''}>${k || '·'}</td>`; }).join('')}<td class="n"><b>${B.filter(b => b.canal === c).length}</b></td></tr>`).join('') +
-    `<tr class="tot"><td>Total</td>${zonas.map(z => `<td class="n">${tot[z]}</td>`).join('')}<td class="n">${B.length}</td></tr></tbody>`;
+  $('#acoAlerta').innerHTML = '' && (sc || sz) ? `<div class="aviso wa">⚠️ <span>${sc ? `<b>${sc}</b> bultos sin canal` : ''}${sc && sz ? ' · ' : ''}${sz ? `<b>${sz}</b> bultos en ubicaciones sin zona` : ''}.</span><button class="btn" data-x="maestros" style="margin-left:auto">Ir a Maestros →</button></div>` : '';
+  pintarEtapas();
   // filtros
   $('#acoFCanal').innerHTML = '<option value="">Todos los canales</option>' + canales.map(c => `<option ${c === F.canal ? 'selected' : ''}>${esc(c)}</option>`).join('');
   $('#acoFZona').innerHTML = '<option value="">Todas las zonas</option>' + zonas.map(z => `<option ${z === F.zona ? 'selected' : ''}>${esc(z)}</option>`).join('');
   pintarTabla();
+}
+
+// ---------- avance por etapa: Canal ▸ Cliente ▸ OT ----------
+const ETAPAS = [['PICKING', 'Picking'], ['CONSOLIDADO', 'Consolidado'], ['PTL', 'PTL'], ['CHECKOUT', 'Checkout'], ['ESPERA', 'Esperando en ACON'], ['PISTOLEADO', 'Pistoleado en ACON']];
+const ET = {cif: 'u', todos: false, abiertos: new Set()};
+const etapaDe = b => b.zona === 'ACO' ? (b.estado === 'PENDIENTE' ? 'ESPERA' : 'PISTOLEADO') : b.zona;
+function pintarEtapas(){
+  const l = B.filter(b => ETAPAS.some(([k]) => k === etapaDe(b)) && (ET.todos || b.pasa_vas === 'Si'));
+  const val = x => ET.cif === 'u' ? x.reduce((a, b) => a + (+b.unidades || 0), 0) : x.length;
+  const celdas = x => ETAPAS.map(([k]) => { const v = val(x.filter(b => etapaDe(b) === k)); return `<td class="n ${k === 'ESPERA' ? 'hl' : ''}">${v ? nf.format(v) : '·'}</td>`; }).join('') + `<td class="n"><b>${nf.format(val(x))}</b></td>`;
+  const grupos = (x, f) => { const m = new Map(); x.forEach(b => { const k = f(b); if (!m.has(k)) m.set(k, []); m.get(k).push(b); }); return [...m].sort((a, b) => val(b[1]) - val(a[1])); };
+  // indicadores por etapa
+  $('#acoKpis').innerHTML = ETAPAS.slice(0, 5).map(([k, t]) => { const x = l.filter(b => etapaDe(b) === k);
+    return `<div class="kpi ${k === 'ESPERA' ? 'rec' : ''}"><div class="l">${t}</div><div class="v">${nf.format(val(x))}</div><div class="d">${nf.format(x.length)} bultos · ${nf.format(x.reduce((a, b) => a + (+b.unidades || 0), 0))} u.</div></div>`; }).join('');
+  let h = '';
+  for (const [c, lc] of grupos(l, b => b.canal_motivo)){
+    const kc = 'c|' + c, ac = ET.abiertos.has(kc);
+    h += `<tr class="g0" data-ab="${esc(kc)}" style="cursor:pointer;background:#f4f7fb"><td><b>${ac ? '⊟' : '⊞'} ${esc(c)}</b></td>${celdas(lc)}</tr>`;
+    if (!ac) continue;
+    for (const [cl, lcl] of grupos(lc, b => b.cliente)){
+      const kcl = kc + '|' + cl, acl = ET.abiertos.has(kcl);
+      h += `<tr data-ab="${esc(kcl)}" style="cursor:pointer"><td style="padding-left:26px">${acl ? '⊟' : '⊞'} ${esc(cl)}</td>${celdas(lcl)}</tr>`;
+      if (!acl) continue;
+      for (const [ot, lot] of grupos(lcl, b => b.pedidos))
+        h += `<tr data-ot="${esc(ot.split(', ')[0])}" style="cursor:pointer" title="Ver sus bultos abajo"><td style="padding-left:52px"><code>${esc(ot)}</code></td>${celdas(lot)}</tr>`;
+    }
+  }
+  $('#acoEtapas').innerHTML = `<thead><tr><th>Canal / Cliente / OT</th>${ETAPAS.map(([, t]) => `<th class="n">${t}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>${h ||
+    '<tr><td colspan="8" style="text-align:center;color:var(--mut);padding:18px">Sin bultos en estas etapas</td></tr>'}<tr class="tot"><td>Total</td>${celdas(l)}</tr></tbody>`;
 }
 
 function filtrados(conEstado = true){
@@ -189,9 +196,10 @@ $('#secAco').addEventListener('click', e => {
   if (x === 'escaneos') return bajarEscaneos();
   if (x === 'pedir') return pedirCarga();
   if (x === 'maestros') return document.querySelector('[data-t=Maestros]').click();
+  const ab = e.target.closest('[data-ab]'); if (ab){ const k = ab.dataset.ab; ET.abiertos.has(k) ? ET.abiertos.delete(k) : ET.abiertos.add(k); return pintarEtapas(); }
+  const ot = e.target.closest('[data-ot]'); if (ot){ F.q = ot.dataset.ot.toUpperCase(); $('#acoFBus').value = ot.dataset.ot; F.canal = ''; F.zona = ''; F.estado = 'TODOS'; SEL.clear(); pintarSup(); return $('#acoTabla').scrollIntoView({behavior: 'smooth', block: 'center'}); }
+  const cf = e.target.closest('[data-cif]'); if (cf){ ET.cif = cf.dataset.cif; document.querySelectorAll('#secAco [data-cif]').forEach(x => x.setAttribute('aria-pressed', x === cf)); return pintarEtapas(); }
   const ch = e.target.closest('[data-est]'); if (ch){ F.estado = ch.dataset.est; SEL.clear(); return pintarTabla(); }
-  const mc = e.target.closest('[data-mc]'); if (mc){ F.canal = mc.dataset.mc; F.zona = mc.dataset.mz; F.estado = 'TODOS'; SEL.clear(); pintarSup(); return $('#acoTabla').scrollIntoView({behavior: 'smooth', block: 'center'}); }
-  const cr = e.target.closest('[data-canal]'); if (cr){ F.canal = cr.dataset.canal; F.zona = ''; SEL.clear(); return pintarSup(); }
 });
 $('#secAco').addEventListener('change', e => {
   if (e.target.dataset.sel){ e.target.checked ? SEL.add(e.target.dataset.sel) : SEL.delete(e.target.dataset.sel); return pintarTabla(); }
