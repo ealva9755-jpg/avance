@@ -13,7 +13,7 @@ const fila = r => ({id:r.id, ot:r.pedido, fdesp:r.fecha, hora:r.hora || '', ruta
   por:APP.aUsuario(r.actualizado_por), en:r.actualizado_en});
 async function cargarDia(){
   const d = $('#fDia').value;
-  const [pl, h, pp] = await Promise.all([rpc('plan_listar', {p_desde:d, p_hasta:d}), rpc('historial', {p_limite:200}), rpc('para_planificar')]);
+  const [pl, h, pp] = await Promise.all([APP.todo(() => sb.rpc('plan_listar', {p_desde:d, p_hasta:d}).order('id')), rpc('historial', {p_limite:200}), APP.todo(() => sb.rpc('para_planificar').order('pedido'))]);   // máx. 1000 filas por pedido: por páginas
   PLAN = pl.map(fila); HIST = h; PP = pp;
   RUTAS = [...new Set([...RUTAS_BASE, ...PLAN.map(p => p.ruta), ...PP.map(p => p.antes_ruta)].filter(Boolean))];
   for (const s of ['#aRuta', '#mRuta']){ const v = $(s).value; $(s).innerHTML = RUTAS.map(r => `<option>${esc(r)}</option>`).join(''); if (v) $(s).value = v; }
@@ -47,7 +47,8 @@ async function revisar(filas){
   const buenas = [];
   for (const f of filas){ if (!f.fdesp || !f.hora || !f.ruta) rev.errores.push({...f, cliente:'', unidades:0, msg:'Falta fecha, hora o ruta'}); else buenas.push(f); }
   if (!buenas.length) return rev;
-  const r = await rpc('plan_revisar', {p_filas: buenas.map(f => ({pedido:f.ot, fecha:f.fdesp, hora:f.hora, ruta:f.ruta, corte:f.corte}))});
+  const filasRev = buenas.map(f => ({pedido:f.ot, fecha:f.fdesp, hora:f.hora, ruta:f.ruta, corte:f.corte}));
+  const r = await APP.todo(() => sb.rpc('plan_revisar', {p_filas: filasRev}).order('pedido'));
   for (const x of r){
     const f = {ot:x.pedido, fdesp:x.fecha, hora:x.hora, ruta:x.ruta, corte:x.corte, cliente:x.cliente || '(pendiente de W4W)', motivo:x.motivo || '(pendiente)',
       canal:x.canal, zona:x.zona, unidades:+x.unidades || 0, pend:!x.existe};
@@ -259,7 +260,7 @@ async function revisarAgregar(decidirSi){
   const f0 = $('#aFecha').value, filas = ots.map(ot => ({ot, fdesp:f0, hora:$('#aHora').value, ruta:$('#aRuta').value, corte:+$('#aCorte').value}));
   $('#aRev').innerHTML = '<div class="sub">Revisando en el W4W…</div>'; $('#aOk').disabled = true;
   try {
-    const ya = f0 === $('#fDia').value ? PLAN : (await rpc('plan_listar', {p_desde:f0, p_hasta:f0})).map(fila);
+    const ya = f0 === $('#fDia').value ? PLAN : (await APP.todo(() => sb.rpc('plan_listar', {p_desde:f0, p_hasta:f0}).order('id'))).map(fila);
     const yaHoy = filas.filter(f => ya.some(p => p.ot === f.ot));
     REV_A = await revisar(filas.filter(f => !yaHoy.includes(f))); REV_A.yaHoy = yaHoy;
     if (decidirSi) REV_A.repetidas.forEach(r => r.decision = 'si');
@@ -314,7 +315,7 @@ async function cargarPasados(){
   catch(e){ $('#pasRes').innerHTML = `<div class="vacio">${esc(errTxt(e))}</div>`; }
 }
 async function cargarPasado(){
-  PAS_DET = PAS_SEL ? await rpc('plan_pasado', {p_fecha: PAS_SEL}) : []; pintarPasados();
+  PAS_DET = PAS_SEL ? await APP.todo(() => sb.rpc('plan_pasado', {p_fecha: PAS_SEL}).order('pedido')) : []; pintarPasados();
 }
 function pintarPasados(){
   $('#pasRes').innerHTML = PAS.length ? `<table><thead><tr><th>Fecha de despacho</th><th>Cargó</th><th class="n">OTs</th><th class="n">Pedido (u.)</th><th class="n">Liquidado ese día</th><th class="n">Cumplimiento</th><th class="n">Liquidado después</th><th class="n">Pendiente (u.)</th><th class="n">OTs incompletas</th></tr></thead><tbody>${

@@ -69,10 +69,11 @@ async function cargarSup(forzar){
   await leerCarga();
   if (forzar || !B.length || CARGA.ultima !== ULTIMA_CARGA){          // hubo carga nueva del W4W: se baja todo
     const ahora = CARGA.ahora;
-    B = await rpc('aco_bultos'); IDX = new Map(B.map(b => [b.bulto, b]));
+    B = await APP.todo(() => sb.rpc('aco_bultos').order('bulto'));   // Supabase da máx. 1000 filas por pedido: se pide por páginas
+    IDX = new Map(B.map(b => [b.bulto, b]));
     ULTIMA_CARGA = CARGA.ultima; DESDE = ahora;
   } else {                                                             // si no, solo los estados que cambiaron
-    const ahora = CARGA.ahora, cambios = await rpc('aco_estados', {p_desde: DESDE});
+    const ahora = CARGA.ahora, cambios = await APP.todo(() => sb.rpc('aco_estados', {p_desde: DESDE}).order('bulto'));
     for (const c of cambios){ const b = IDX.get(c.bulto); if (b) Object.assign(b, c); }
     DESDE = ahora;
   }
@@ -168,7 +169,7 @@ function bajarEscaneos(){
   $('#dlg').showModal();
   $('#eOk').onclick = async () => {
     try {
-      const d = await rpc('aco_escaneos', {p_desde: $('#eDe').value, p_hasta: $('#eHa').value});
+      const d = await APP.todo(() => sb.rpc('aco_escaneos', {p_desde: $('#eDe').value, p_hasta: $('#eHa').value}).order('en'));
       if (!d.length) return APP.msg('#eMsg', 'No hay escaneos en esas fechas.');
       descargar(`escaneos_aco_${$('#eDe').value}_${$('#eHa').value}.csv`, [['Fecha y hora', 'Usuario', 'Código escaneado', 'Resultado', 'Mensaje', 'Bulto', 'Pedido(s)', 'Sucursal', 'Canal', 'Unidades', 'Zona', 'Estado actual'],
         ...d.map(x => [String(x.en).replace('T', ' ').slice(0, 19), APP.aUsuario(x.usuario), x.codigo, x.resultado, x.mensaje, x.bulto, x.pedidos, x.cliente, x.canal, x.unidades, x.zona, x.estado])]);
@@ -290,7 +291,7 @@ function armarMae(){
 }
 let MAE = {can: [], zon: [], filtro: 'SIN'};
 async function cargarMae(){
-  try { [MAE.can, MAE.zon] = await Promise.all([rpc('aco_canales'), rpc('aco_zonas')]); pintarMae(); }
+  try { [MAE.can, MAE.zon] = await Promise.all([APP.todo(() => sb.rpc('aco_canales')), APP.todo(() => sb.rpc('aco_zonas'))]); pintarMae(); }
   catch(e){ $('#maeCan').innerHTML = `<tr><td>${esc(errTxt(e))}</td></tr>`; }
 }
 function pintarMae(){
