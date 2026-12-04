@@ -255,3 +255,14 @@ body.tv .top{display:none}
 .aco .ult .it{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--soft);font-size:13px}
 .aco .cola{margin-top:10px;padding:8px 12px;border-radius:10px;background:#fff8e8;border:1px solid #f0d49a;font-size:13px}
 @media (max-width:900px){.aco .kpis{grid-template-columns:repeat(2,1fr)}.aco .grid2{grid-template-columns:1fr}}
+/* avance por etapa: mismo estilo que la tabla dinámica del Plan */
+#secAco table.td td,#secAco table.td th{padding:6px 12px}
+#secAco table.td th{background:var(--navy);color:#fff;font-weight:700}
+#secAco table.td tr.f0 td{background:#1f3864;color:#fff;font-weight:700;cursor:pointer}
+#secAco table.td tr.f0:hover td{background:#29477d}
+#secAco table.td tr.ru td{background:#f3f6fb;font-weight:600;cursor:pointer}
+#secAco table.td tr.ru:hover td{background:#e9effa}
+#secAco table.td tr.ot td{cursor:pointer}#secAco table.td tr.ot:hover td{background:#fafcff}
+#secAco table.td tr.f0 td.hl{background:#2d4f8a;color:#fff}#secAco table.td tr.ru td.hl{background:#e2eaf7}
+#secAco table.td tr.tt td{background:#c9d6ea;font-weight:700;border-top:2px solid var(--navy)}
+#secAco .cv{display:inline-block;width:18px;opacity:.75}

@@ -48,7 +48,7 @@ function armarSup(){
       <div class="acc" style="justify-content:space-between;margin-bottom:10px"><h2>Avance por etapa <small>clic en un canal o cliente para abrirlo · clic en una OT para ver sus bultos</small></h2>
         <div class="acc"><label class="sub"><input type="checkbox" id="acoTodos" style="min-height:0"> ver canales que no pasan por VAS</label>
           <span class="acc" role="group" aria-label="Cifra"><button class="chip" data-cif="u" aria-pressed="true">Unidades</button><button class="chip" data-cif="b" aria-pressed="false">Bultos</button></span></div></div>
-      <div class="tbl" style="max-height:560px"><table id="acoEtapas"></table></div></div>
+      <div class="tbl" style="max-height:600px"><table id="acoEtapas" class="td"></table></div></div>
     <div class="card"><h2>Bultos</h2>
       <div class="acc" style="margin-bottom:10px"><span id="acoChips" class="acc"></span>
         <select id="acoFCanal"></select><select id="acoFZona"></select>
@@ -97,31 +97,33 @@ function pintarSup(){
 
 // ---------- avance por etapa: Canal ▸ Cliente ▸ OT ----------
 const ETAPAS = [['PICKING', 'Picking'], ['CONSOLIDADO', 'Consolidado'], ['PTL', 'PTL'], ['CHECKOUT', 'Checkout'], ['ESPERA', 'Esperando en ACON'], ['PISTOLEADO', 'Pistoleado en ACON']];
-const ET = {cif: 'u', todos: false, abiertos: new Set()};
+const ET = {cif: 'u', todos: false, abiertos: new Set(), cerrados: new Set()};
 const etapaDe = b => b.zona === 'ACO' ? (b.estado === 'PENDIENTE' ? 'ESPERA' : 'PISTOLEADO') : b.zona;
 function pintarEtapas(){
   const l = B.filter(b => ETAPAS.some(([k]) => k === etapaDe(b)) && (ET.todos || b.pasa_vas === 'Si'));
   const val = x => ET.cif === 'u' ? x.reduce((a, b) => a + (+b.unidades || 0), 0) : x.length;
   const celdas = x => ETAPAS.map(([k]) => { const v = val(x.filter(b => etapaDe(b) === k)); return `<td class="n ${k === 'ESPERA' ? 'hl' : ''}">${v ? nf.format(v) : '·'}</td>`; }).join('') + `<td class="n"><b>${nf.format(val(x))}</b></td>`;
-  const grupos = (x, f) => { const m = new Map(); x.forEach(b => { const k = f(b); if (!m.has(k)) m.set(k, []); m.get(k).push(b); }); return [...m].sort((a, b) => val(b[1]) - val(a[1])); };
+const ORDC = ['Tiendas propias', 'Moderno', 'Outlet', 'e-Commerce', 'Marketplace', 'Traslado de tiendas', 'Institucional', 'Insumos', 'Copacker', 'Exportacion'];
+  const grupos = (x, f, canal) => { const m = new Map(); x.forEach(b => { const k = f(b); if (!m.has(k)) m.set(k, []); m.get(k).push(b); });
+    return [...m].sort((a, b) => canal ? ((ORDC.indexOf(a[0]) + 1 || 99) - (ORDC.indexOf(b[0]) + 1 || 99)) : String(a[0]).localeCompare(String(b[0]))); };   // como la tabla dinámica: canales en su orden, clientes y OTs A→Z
   // indicadores por etapa
   $('#acoKpis').innerHTML = ETAPAS.slice(0, 5).map(([k, t]) => { const x = l.filter(b => etapaDe(b) === k);
     return `<div class="kpi ${k === 'ESPERA' ? 'rec' : ''}"><div class="l">${t}</div><div class="v">${nf.format(val(x))}</div><div class="d">${nf.format(x.length)} bultos · ${nf.format(x.reduce((a, b) => a + (+b.unidades || 0), 0))} u.</div></div>`; }).join('');
   let h = '';
-  for (const [c, lc] of grupos(l, b => b.canal_motivo)){
-    const kc = 'c|' + c, ac = ET.abiertos.has(kc);
-    h += `<tr class="g0" data-ab="${esc(kc)}" style="cursor:pointer;background:#f4f7fb"><td><b>${ac ? '⊟' : '⊞'} ${esc(c)}</b></td>${celdas(lc)}</tr>`;
+  for (const [c, lc] of grupos(l, b => b.canal_motivo, true)){
+    const kc = 'c|' + c, ac = !ET.cerrados.has(kc);          // canales abiertos por defecto
+    h += `<tr class="f0" data-ab="${esc(kc)}"><td><span class="cv">${ac ? '⊟' : '⊞'}</span>${esc(c)}</td><td></td><td></td>${celdas(lc)}</tr>`;
     if (!ac) continue;
     for (const [cl, lcl] of grupos(lc, b => b.cliente)){
-      const kcl = kc + '|' + cl, acl = ET.abiertos.has(kcl);
-      h += `<tr data-ab="${esc(kcl)}" style="cursor:pointer"><td style="padding-left:26px">${acl ? '⊟' : '⊞'} ${esc(cl)}</td>${celdas(lcl)}</tr>`;
+      const kcl = kc + '|' + cl, acl = ET.abiertos.has(kcl);  // clientes cerrados por defecto
+      h += `<tr class="ru" data-ab="${esc(kcl)}"><td></td><td><span class="cv">${acl ? '⊟' : '⊞'}</span>${esc(cl)}</td><td></td>${celdas(lcl)}</tr>`;
       if (!acl) continue;
       for (const [ot, lot] of grupos(lcl, b => b.pedidos))
-        h += `<tr data-ot="${esc(ot.split(', ')[0])}" style="cursor:pointer" title="Ver sus bultos abajo"><td style="padding-left:52px"><code>${esc(ot)}</code></td>${celdas(lot)}</tr>`;
+        h += `<tr class="ot" data-ot="${esc(ot.split(', ')[0])}" title="Ver sus bultos abajo"><td></td><td></td><td><code>${esc(ot)}</code></td>${celdas(lot)}</tr>`;
     }
   }
-  $('#acoEtapas').innerHTML = `<thead><tr><th>Canal / Cliente / OT</th>${ETAPAS.map(([, t]) => `<th class="n">${t}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>${h ||
-    '<tr><td colspan="8" style="text-align:center;color:var(--mut);padding:18px">Sin bultos en estas etapas</td></tr>'}<tr class="tot"><td>Total</td>${celdas(l)}</tr></tbody>`;
+  $('#acoEtapas').innerHTML = `<thead><tr><th>Canal</th><th>Cliente</th><th>Pedido</th>${ETAPAS.map(([, t]) => `<th class="n">${t}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>${h ||
+    '<tr><td colspan="10" style="text-align:center;color:var(--mut);padding:18px">Sin bultos en estas etapas</td></tr>'}<tr class="tt"><td colspan="3">Total general</td>${celdas(l)}</tr></tbody>`;
 }
 
 function filtrados(conEstado = true){
@@ -196,7 +198,7 @@ $('#secAco').addEventListener('click', e => {
   if (x === 'escaneos') return bajarEscaneos();
   if (x === 'pedir') return pedirCarga();
   if (x === 'maestros') return document.querySelector('[data-t=Maestros]').click();
-  const ab = e.target.closest('[data-ab]'); if (ab){ const k = ab.dataset.ab; ET.abiertos.has(k) ? ET.abiertos.delete(k) : ET.abiertos.add(k); return pintarEtapas(); }
+  const ab = e.target.closest('[data-ab]'); if (ab){ const k = ab.dataset.ab, S = k.split('|').length === 2 ? ET.cerrados : ET.abiertos; S.has(k) ? S.delete(k) : S.add(k); return pintarEtapas(); }
   const ot = e.target.closest('[data-ot]'); if (ot){ F.q = ot.dataset.ot.toUpperCase(); $('#acoFBus').value = ot.dataset.ot; F.canal = ''; F.zona = ''; F.estado = 'TODOS'; SEL.clear(); pintarSup(); return $('#acoTabla').scrollIntoView({behavior: 'smooth', block: 'center'}); }
   const cf = e.target.closest('[data-cif]'); if (cf){ ET.cif = cf.dataset.cif; document.querySelectorAll('#secAco [data-cif]').forEach(x => x.setAttribute('aria-pressed', x === cf)); return pintarEtapas(); }
   const ch = e.target.closest('[data-est]'); if (ch){ F.estado = ch.dataset.est; SEL.clear(); return pintarTabla(); }
