@@ -60,7 +60,7 @@ const APP = (() => {
     actual = t;
     document.querySelectorAll('[data-t]').forEach(b => b.setAttribute('aria-selected', b.dataset.t === t));
     for (const s of ['Avance','Plan','Usuarios','Aco','Escaner','Maestros']) $('#sec' + s).hidden = s !== t;
-    if (['Aco','Escaner','Maestros'].includes(t)) window.ACO?.mostrar(t);
+    window.ACO?.mostrar(['Aco','Escaner','Maestros'].includes(t) ? t : null);   // al salir apaga la cámara y los refrescos
     if (t === 'Avance') window.AVANCE?.mostrar();
     if (t === 'Plan') window.PLAN?.mostrar();
     if (t === 'Usuarios') verUsuarios();

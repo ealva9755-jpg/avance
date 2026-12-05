@@ -223,7 +223,10 @@ function armarEsc(){
       <div style="font-size:12px;opacity:.85">👤 ${esc(APP.usuario())} · ${esc(new Date().toLocaleDateString('es-PE'))}</div>
       <div class="cont"><div><b id="escMios">–</b><span>Recibí hoy</span></div><div><b id="escPend">–</b><span>Por recibir en ACO</span></div></div></div>
     <form class="lector" id="escForm" autocomplete="off"><input id="escIn" placeholder="Escanea la etiqueta EX" inputmode="none" autocapitalize="characters" spellcheck="false"><button type="submit" aria-label="Enviar">➜</button></form>
-    <div class="sub" style="margin-top:6px">Toca el campo si el lector no escribe. En el celular sin lector: toca dos veces el campo para mostrar el teclado.</div>
+    <div class="acc" style="margin-top:8px"><button class="btn" type="button" id="escCamBtn">📷 Escanear con la cámara</button>
+      <span class="sub">o toca dos veces el campo para escribir el código</span></div>
+    <div id="escCam" hidden style="margin-top:10px"><div id="escCamVista" style="width:100%;border-radius:12px;overflow:hidden;background:#000"></div>
+      <div class="acc" style="margin-top:6px;justify-content:space-between"><span class="sub" id="escCamMsg">Apunta al código de barras de la etiqueta</span><button class="btn" type="button" id="escCamCerrar">✕ Cerrar cámara</button></div></div>
     <div id="escCola"></div>
     <div id="escRes" class="res idle">Pistolea un bulto.<br>Aquí verás a qué canal y sucursal va.</div>
     <div class="card ult" style="margin-top:12px"><h2 style="margin-bottom:6px">Últimos escaneos</h2><div id="escUlt"><div class="sub">Todavía nada</div></div></div>
@@ -231,10 +234,42 @@ function armarEsc(){
   </div>`;
   const inp = $('#escIn');
   $('#escForm').onsubmit = e => { e.preventDefault(); const v = inp.value.trim().toUpperCase(); inp.value = ''; if (v) escanear(v); inp.focus(); };
+  $('#escCamBtn').onclick = abrirCamara;
+  $('#escCamCerrar').onclick = cerrarCamara;
   inp.addEventListener('dblclick', () => { inp.setAttribute('inputmode', 'text'); inp.blur(); inp.focus(); });
   // el foco vuelve solo al campo (para que el lector siempre escriba ahí)
-  inp.addEventListener('blur', () => setTimeout(() => { if (APP.pestana() === 'Escaner' && !$('#dlg').open && document.activeElement?.tagName !== 'INPUT') inp.focus(); }, 300));
+  inp.addEventListener('blur', () => setTimeout(() => { if (APP.pestana() === 'Escaner' && !CAM && !$('#dlg').open && document.activeElement?.tagName !== 'INPUT') inp.focus(); }, 300));
 }
+// ---------- cámara del celular (lee códigos de barras y QR) ----------
+let CAM = null, ULT_CAM = {cod: '', t: 0};
+const cargarLib = () => window.Html5Qrcode ? Promise.resolve() : new Promise((ok, mal) => {
+  const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';
+  sc.onload = ok; sc.onerror = () => mal(new Error('No se pudo cargar el lector de la cámara (revisa internet)')); document.head.append(sc); });
+async function abrirCamara(){
+  if (CAM) return;
+  $('#escCam').hidden = false; $('#escCamMsg').textContent = 'Abriendo cámara…';
+  try {
+    await cargarLib();
+    const F = Html5QrcodeSupportedFormats;
+    CAM = new Html5Qrcode('escCamVista', {formatsToSupport: [F.CODE_128, F.CODE_39, F.EAN_13, F.QR_CODE, F.DATA_MATRIX], experimentalFeatures: {useBarCodeDetectorIfSupported: true}, verbose: false});
+    await CAM.start({facingMode: 'environment'}, {fps: 10, qrbox: (w, h) => ({width: Math.min(w * 0.9, 420), height: Math.min(h * 0.45, 180)})}, cod => {
+      cod = String(cod).trim().toUpperCase();
+      const ahora = Date.now();
+      if (cod === ULT_CAM.cod && ahora - ULT_CAM.t < 3000) return;   // la misma etiqueta sigue frente a la cámara
+      ULT_CAM = {cod, t: ahora}; escanear(cod);
+    }, () => {});
+    $('#escCamMsg').textContent = 'Apunta al código de barras de la etiqueta';
+    $('#escCamBtn').hidden = true;
+  } catch(e){
+    $('#escCamMsg').textContent = /Permission|NotAllowed/i.test(e?.name + e?.message) ? 'Sin permiso para usar la cámara: actívalo en el candado de la barra de direcciones.' : (e?.message || String(e));
+    CAM = null;
+  }
+}
+async function cerrarCamara(){
+  try { if (CAM) { await CAM.stop(); CAM.clear(); } } catch {}
+  CAM = null; if ($('#escCam')) { $('#escCam').hidden = true; $('#escCamBtn').hidden = false; $('#escIn')?.focus(); }
+}
+
 function bip(ok){
   try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
     o.frequency.value = ok ? 1200 : 300; o.connect(g); g.connect(a.destination); g.gain.value = .15; o.start(); o.stop(a.currentTime + (ok ? .12 : .4)); } catch {}
@@ -338,6 +373,7 @@ $('#secMaestros').addEventListener('change', async e => {
 const armados = {};
 window.ACO = {async mostrar(t){
   clearInterval(T_SUP); clearInterval(T_ESC);
+  if (t !== 'Escaner') cerrarCamara();
   if (t === 'Aco'){
     if (!armados.Aco){ armarSup(); armados.Aco = 1; }
     try { await cargarSup(!B.length); } catch(e){ $('#acoKpis').innerHTML = `<div class="aviso er">${esc(errTxt(e))}</div>`; }
