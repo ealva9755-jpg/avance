@@ -7,23 +7,21 @@ const rpc = async (fn, args) => { const {data, error} = await sb.rpc(fn, args); 
 const aviso = (el, e) => { $(el).insertAdjacentHTML('beforeend', `<div class="alerta er"><div>${esc(errTxt(e))}</div></div>`); };
 
 // ============ datos (vienen de Supabase) ============
-let PLAN = [], HIST = [], PP = [], RUTAS = RUTAS_BASE.slice(), LISTO = false;
+let PLAN = [], HIST = [], DIAS = [], RUTAS = [], ULT = null, LISTO = false;
 const fila = r => ({id:r.id, ot:r.pedido, fdesp:r.fecha, hora:r.hora || '', ruta:r.ruta || '', corte:r.corte || 1, zona:r.zona, parcial:!!r.parcial,
   cliente:r.cliente || '(pendiente de W4W)', motivo:r.motivo || '(pendiente)', canal:r.canal, unidades:+r.unidades || 0, pend:!r.existe, liquidada:!!r.liquidada,
   por:APP.aUsuario(r.actualizado_por), en:r.actualizado_en});
 async function cargarDia(){
   const d = $('#fDia').value;
-  const [pl, h, pp] = await Promise.all([APP.todo(() => sb.rpc('plan_listar', {p_desde:d, p_hasta:d}).order('id')), rpc('historial', {p_limite:200}), APP.todo(() => sb.rpc('para_planificar').order('pedido'))]);   // máx. 1000 filas por pedido: por páginas
-  PLAN = pl.map(fila); HIST = h; PP = pp;
-  RUTAS = [...new Set([...RUTAS_BASE, ...PLAN.map(p => p.ruta), ...PP.map(p => p.antes_ruta)].filter(Boolean))];
-  for (const s of ['#aRuta', '#mRuta']){ const v = $(s).value; $(s).innerHTML = RUTAS.map(r => `<option>${esc(r)}</option>`).join(''); if (v) $(s).value = v; }
+  const [pl, h, ds, rt, ua] = await Promise.all([APP.todo(() => sb.rpc('plan_listar', {p_desde:d, p_hasta:d}).order('id')), rpc('historial', {p_limite:200}),
+    rpc('plan_dias', {p_desde: APP.masDias(d, -3), p_hasta: APP.masDias(d, 3)}), rpc('plan_rutas', {}).catch(() => []), sb.from('ultima_actualizacion').select('actualizado')]);
+  PLAN = pl.map(fila); HIST = h; DIAS = ds || [];
+  RUTAS = [...new Set([...(rt || []).map(r => r.ruta), ...PLAN.map(p => p.ruta)].filter(Boolean))];
+  if (!RUTAS.length) RUTAS = RUTAS_BASE.slice();
+  $('#dlRutas').innerHTML = RUTAS.map(r => `<option value="${esc(r)}">`).join('');
+  const a = ua?.data?.[0]?.actualizado; ULT = a ? new Date(String(a).replace(' ', 'T').slice(0,19) + '-05:00') : null;
 }
 // pone una ruta en un <select>; si no existe en la lista, la agrega
-const ponerRuta = (sel, v) => { if (!v) return; const el = $(sel); if (![...el.options].some(o => o.value === v)) el.add(new Option(v, v)); el.value = v; };
-async function refrescar(){
-  try { await cargarDia(); pintar(); }
-  catch(e){ $('#estado').className = 'estado no'; $('#estado').innerHTML = `<b>No se pudo leer el plan</b><span class="sub">${esc(errTxt(e))}</span>`; }
-}
 
 // ============ lectura del Excel (4 columnas: N° Pedido, Fecha de despacho, Hora despacho, Ruta) ============
 const serial = v => { const d = new Date(Date.UTC(1899,11,30) + Math.round(v*86400)*1000);
@@ -74,14 +72,15 @@ const VISTA = {};
 const SEL = new Set();
 function vista(cont, filas, conSel){
   const V = VISTA[cont] || (VISTA[cont] = {modo:'td', agr:'cz', abiertos:new Set(), todo:false, celda:null, cerrados:new Set()});
-  const sel = `<div class="acc" style="justify-content:space-between;margin-bottom:10px"><div class="vsel" role="group" aria-label="Vista del plan" data-cont="${cont}">${[['td','Como la tabla dinámica'],['mx','Hora × Ruta'],['tj','Tarjetas por ruta']]
+  if (cont === 'dia'){ V.modo = 'td'; V.agr = 'cz'; }
+  const sel = cont === 'dia' ? `<div class="acc" style="justify-content:flex-end;margin-bottom:8px"><button class="btn" data-cont="${cont}" data-abrir="1">Abrir todo</button><button class="btn" data-cont="${cont}" data-abrir="0">Cerrar todo</button></div>` : `<div class="acc" style="justify-content:space-between;margin-bottom:10px"><div class="vsel" role="group" aria-label="Vista del plan" data-cont="${cont}">${[['td','Como la tabla dinámica'],['mx','Hora × Ruta'],['tj','Tarjetas por ruta']]
     .map(([k,t]) => `<button data-modo="${k}" aria-pressed="${V.modo===k}">${t}</button>`).join('')}</div>${V.modo==='td' ? `<div class="acc"><div class="vsel" role="group" aria-label="Agrupar" data-cont="${cont}">${[['cz','Canal › Zona › Cliente'],['dh','Despacho › Hora › Ruta']].map(([k,t]) => `<button data-agr="${k}" aria-pressed="${V.agr===k}">${t}</button>`).join('')}</div><button class="btn" data-cont="${cont}" data-abrir="1">Abrir todo</button><button class="btn" data-cont="${cont}" data-abrir="0">Cerrar todo</button></div>` : ''}</div>`;
   if (!filas.length) return sel + '<div class="vacio">Sin OTs</div>';
   const mots = [...new Set(filas.map(f => f.motivo))].sort(), sum = l => l.reduce((a,f) => a + f.unidades, 0);
   const porMot = l => mots.map(m => { const u = l.filter(f => f.motivo === m).reduce((a,f) => a + f.unidades, 0); return `<td class="n">${u ? nf.format(u) : ''}</td>`; }).join('');
   const agrupa = (l, k) => { const m = new Map(); l.forEach(f => { if (!m.has(f[k])) m.set(f[k], []); m.get(f[k]).push(f); }); return [...m.entries()].sort((x,y) => String(x[0]).localeCompare(String(y[0]))); };
   const ck = o => conSel && o.id ? `<input type="checkbox" data-s="${o.id}" ${SEL.has(o.id)?'checked':''} aria-label="Seleccionar ${esc(o.ot)}" style="min-height:0;width:18px;height:18px">` : '';
-  const marcas = o => `${o.parcial ? ' <span class="tag t-in">parcial</span>' : ''}${o.pend ? ' <span class="tag t-wa">pendiente W4W</span>' : ''}${o.liquidada ? ' <span class="tag t-ok">liquidada</span>' : ''}`;
+  const marcas = o => `${o.parcial ? ' <span class="tag t-in">parcial</span>' : ''}${o.pend ? (o.pendTxt || ' <span class="tag t-wa">pendiente W4W</span>') : ''}${o.liquidada ? ' <span class="tag t-ok">liquidada</span>' : ''}`;
   if (V.modo === 'td' && V.agr === 'cz'){
     const cols = l => `<td class="n">${nf.format(l.length)}</td><td class="n">${nf.format(sum(l))}</td>`;
     const fs = filas.map(f => ({...f, _canal: canalDe(f), _zona: zonaDe(f)}));
@@ -166,13 +165,12 @@ $('#secPlan').addEventListener('click', e => {
 });
 const tablaOT = (l, extra) => `<div style="overflow:auto;max-height:260px"><table><thead><tr><th>OT</th><th>Cliente</th><th>Despacho</th><th>Ruta</th><th class="n">Unid.</th>${extra ? extra.th : ''}</tr></thead><tbody>${
   l.map((f,i) => `<tr><td><b>${esc(f.ot)}</b></td><td>${esc(f.cliente)}</td><td>${esc(fd(f.fdesp))} ${esc(f.hora||'')}</td><td>${esc(f.ruta)}</td><td class="n">${nf.format(f.unidades)}</td>${extra ? extra.td(f,i) : ''}</tr>`).join('')}</tbody></table></div>`;
-
 // ============ asistente: 1 archivo → 2 revisar → 3 listo ============
-let REV = null, FILAS = null, NOMBRE = '', ALERTA = null; const ABIERTOS_REP = new Set();
+let REV = null, FILAS = null, NOMBRE = '', ALERTA = null, REEMP = null, OTRAS = 0; const ABIERTOS_REP = new Set();
 function paso(n){ document.querySelectorAll('#pasos span').forEach((s,i) => s.classList.toggle('on', i === n-1)); }
 function paso1(){
   paso(1); REV = null;
-  $('#cuerpo').innerHTML = `<div class="drop" id="drop"><b style="font-size:16px">Arrastra aquí el Excel del plan</b><span class="sub">Una fila por OT con 4 columnas: <b>N° Pedido · Fecha de despacho · Hora despacho · Ruta</b>. Cliente, motivo, canal y unidades salen del W4W.</span>
+  $('#cuerpo').innerHTML = `<div class="drop" id="drop"><b style="font-size:16px">Arrastra aquí el Excel con el plan completo del ${esc(dia(REEMP))}</b><span class="sub">Una fila por OT con 4 columnas: <b>N° Pedido · Fecha de despacho · Hora despacho · Ruta</b>. Cliente, motivo, canal y unidades salen del W4W.</span>
     <div class="acc"><label class="btn" style="display:inline-flex;align-items:center">Elegir archivo<input type="file" id="fArch" accept=".xlsx,.xls,.csv" hidden></label><button class="btn" id="bPlantilla">Descargar plantilla</button></div></div>`;
   $('#pie').innerHTML = `<span class="sub">Nada se guarda hasta que confirmes en el paso 2</span><span></span>`;
   const drop = $('#drop');
@@ -188,7 +186,9 @@ function paso1(){
 async function leer(file){
   try { if (!window.XLSX) throw new Error('Se necesita internet para leer el Excel (librería XLSX).');
     const wb = XLSX.read(await file.arrayBuffer(), {cellDates:false}), ws = wb.Sheets['D_B'] || wb.Sheets[wb.SheetNames[0]];
-    NOMBRE = file.name; const filas = leerHoja(XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:null}));
+    NOMBRE = file.name; const todas = leerPlantilla(XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:null}), true).map(f => ({...f, fdesp: f.fdesp || REEMP}));
+    OTRAS = todas.filter(f => f.fdesp !== REEMP).length; const filas = todas.filter(f => f.fdesp === REEMP);
+    if (!filas.length && OTRAS) throw new Error(`Ninguna fila es del ${fd(REEMP)} (${OTRAS} filas son de otras fechas).`);
     if (!filas.length) throw new Error('El archivo no tiene OTs debajo de los encabezados.');
     $('#cuerpo').innerHTML = '<div class="vacio">Cruzando con el W4W…</div>';
     await paso2(filas);
@@ -224,8 +224,11 @@ function pintarRevision(){
     ${desp || nAl.length ? '<h2 style="margin:8px 0 0">Alertas</h2>' : ''}
     ${desp ? `<div style="display:flex;flex-direction:column;gap:8px">${desp}<div class="sub">Estas OTs ya estuvieron en un plan anterior (parciales). El plan anterior no cambia. "No" la deja fuera de este plan.</div></div>` : ''}
     ${nAl.length ? `<div class="al"><b>Otras alertas</b>${nAl.map(([k,t,n,c]) => `<span class="tag ${c}" data-al="${k}" role="button" tabindex="0" aria-pressed="${ALERTA===k}">${n} ${t}</span>`).join('')}<span class="sub">clic para ver</span></div>${ALERTA && det[ALERTA] ? det[ALERTA] : ''}` : ''}
+    ${OTRAS ? `<div class="alerta wa"><div><b>${OTRAS} fila(s) del archivo son de otras fechas: no entran</b><span class="sub">Aquí solo se reemplaza el ${esc(dia(REEMP))}. Para otros días usa el panel de la derecha.</span></div></div>` : ''}
     ${fechas.some(f => f < HOY()) ? `<div class="alerta wa"><div><b>Ojo: hay fechas de despacho pasadas (${esc(fechas.filter(f => f < HOY()).map(fd).join(', '))})</b></div></div>` : ''}`;
-  $('#pie').innerHTML = `<button class="btn" id="bVolver">← Elegir otro archivo</button><div class="acc"><span class="sub">${pend ? `Falta decidir ${pend} OT(s) parciales (planificadas antes)` : `Reemplaza el plan que hubiera para ${esc(fechas.map(fd).join(', '))}`}</span><button class="btn pri" id="bOk" ${pend || !entra.length ? 'disabled' : ''}>OK, guardar plan (${entra.length} OTs)</button></div>`;
+  $('#pie').innerHTML = `<button class="btn" id="bVolver">← Elegir otro archivo</button><div class="acc"><span class="sub">${pend ? `Falta decidir ${pend} OT(s) parciales (planificadas antes)` : `Las OTs que hoy tiene el ${esc(fd(REEMP))} se quitan (quedan en el historial)`}</span><label class="sub" style="display:flex;gap:6px;align-items:center">Escribe <b>REEMPLAZAR</b><input id="bConf" style="width:130px" autocomplete="off"></label><button class="btn pri" id="bOk" disabled style="background:var(--bad);border-color:var(--bad)">Reemplazar el plan del ${esc(fd(REEMP))} (${entra.length} OTs)</button></div>`;
+  const okHab = () => { $('#bOk').disabled = pend > 0 || !entra.length || $('#bConf').value.trim().toUpperCase() !== 'REEMPLAZAR'; };
+  $('#bConf').oninput = okHab; okHab();
   $('#bVolver').onclick = paso1; $('#bOk').onclick = () => guardar(entra);
 }
 $('#cuerpo').addEventListener('toggle', e => { const d = e.target.closest?.('details[data-dia]'); if (d){ d.open ? ABIERTOS_REP.add(d.dataset.dia) : ABIERTOS_REP.delete(d.dataset.dia); const fl = d.querySelector('summary .sub[style*="align-self"]'); if (fl) fl.textContent = d.open ? '▲' : '▼'; } }, true);
@@ -246,63 +249,9 @@ async function guardar(entra){
     $('#cuerpo').innerHTML = `<div class="vacio"><div style="font:700 26px 'Space Grotesk',sans-serif;color:var(--ok)">Plan guardado</div>
       <p>${r.insertadas} OTs para ${esc(fechas.map(fd).join(', '))}${r.reemplazadas ? ` · reemplazó ${r.reemplazadas} que había` : ''}${r.parciales ? ` · ${r.parciales} parciales` : ''}. El Avance ya las toma.</p></div>`;
     $('#pie').innerHTML = `<span></span><button class="btn pri" data-cerrar>Ver el plan</button>`;
-    if (fechas[0]) $('#fDia').value = fechas[0];
-    SEL.clear(); refrescar();
-  } catch(e){ $('#bOk').disabled = false; $('#bOk').textContent = 'OK, guardar plan'; aviso('#cuerpo', e); $('#cuerpo').scrollTop = 1e6; }
+    refrescar();
+  } catch(e){ $('#bOk').disabled = false; $('#bOk').textContent = 'Reemplazar'; aviso('#cuerpo', e); $('#cuerpo').scrollTop = 1e6; }
 }
-
-// ============ agregar OTs ============
-let REV_A = null;
-$('#bAgregar').onclick = () => { $('#aFecha').value = $('#fDia').value; $('#aOts').value = ''; $('#aRev').innerHTML = ''; $('#aOk').disabled = true; REV_A = null; $('#dAgregar').showModal(); };
-async function revisarAgregar(decidirSi){
-  const ots = [...new Set($('#aOts').value.split(/[\s,;]+/).map(s => s.trim().toUpperCase()).filter(Boolean))];
-  if (!ots.length){ $('#aRev').innerHTML = '<div class="sub">Pega al menos una OT.</div>'; return; }
-  const f0 = $('#aFecha').value, filas = ots.map(ot => ({ot, fdesp:f0, hora:$('#aHora').value, ruta:$('#aRuta').value, corte:+$('#aCorte').value}));
-  $('#aRev').innerHTML = '<div class="sub">Revisando en el W4W…</div>'; $('#aOk').disabled = true;
-  try {
-    const ya = f0 === $('#fDia').value ? PLAN : (await APP.todo(() => sb.rpc('plan_listar', {p_desde:f0, p_hasta:f0}).order('id'))).map(fila);
-    const yaHoy = filas.filter(f => ya.some(p => p.ot === f.ot));
-    REV_A = await revisar(filas.filter(f => !yaHoy.includes(f))); REV_A.yaHoy = yaHoy;
-    if (decidirSi) REV_A.repetidas.forEach(r => r.decision = 'si');
-    pintarAgregar();
-  } catch(e){ $('#aRev').innerHTML = ''; aviso('#aRev', e); }
-}
-function pintarAgregar(){
-  const R = REV_A, pend = R.repetidas.filter(r => r.decision === null).length, entra = [...R.ok, ...R.repetidas.filter(r => r.decision === 'si')];
-  const lin = (cls, t, l) => l.length ? `<div class="alerta ${cls}"><div><b>${t}</b> <span class="tag ${cls==='wa'?'t-wa':'t-er'}">${l.length}</span></div><div style="padding:0 16px 12px" class="sub">${esc(l.map(f => f.ot).join(', '))}</div></div>` : '';
-  $('#aRev').innerHTML = (R.ok.length ? `<div class="alerta"><div><b>Listas para agregar</b> <span class="tag t-ok">${R.ok.length}</span></div>${tablaOT(R.ok)}</div>` : '') +
-    (R.repetidas.length ? `<div class="alerta wa"><div><div><b>Ya planificadas antes: son parciales</b> <span class="tag t-wa">${R.repetidas.length}</span><div class="sub">El plan anterior no cambia.</div></div><div class="dec"><button class="si" data-todas="si">Incluir todas</button><button class="no" data-todas="no">No incluir</button></div></div>${tablaOT(R.repetidas,
-      {th:'<th>Estaba el</th><th>¿Incluir?</th>', td:(f,i) => `<td>${esc(fd(f.antes.fdesp))} · ${esc(f.antes.ruta)}</td><td><span class="dec"><button class="si" data-r="${i}" data-d="si" aria-pressed="${f.decision==='si'}">Incluir</button><button class="no" data-r="${i}" data-d="no" aria-pressed="${f.decision==='no'}">No</button></span></td>`})}</div>` : '') +
-    lin('er', 'Ya están en el plan de ese día', R.yaHoy) + lin('wa', 'Todavía no están en el W4W (entran como pendientes)', R.noW4W) + lin('er', 'Ya liquidadas (no entran)', R.liquidadas) + lin('er', 'Repetidas', R.dupArchivo) + lin('er', 'Falta fecha, hora o ruta', R.errores);
-  $('#aOk').disabled = pend > 0 || !entra.length; $('#aOk').textContent = `Agregar al plan (${entra.length})`;
-}
-$('#aRevisar').onclick = () => revisarAgregar(false);
-$('#aRev').addEventListener('click', e => { const b = e.target.closest('[data-r],[data-todas]'); if (!b || !REV_A) return;
-  if (b.dataset.todas) REV_A.repetidas.forEach(r => r.decision = b.dataset.todas); else REV_A.repetidas[+b.dataset.r].decision = b.dataset.d; pintarAgregar(); });
-$('#aOk').onclick = async () => {
-  const R = REV_A, entra = [...R.ok, ...R.repetidas.filter(r => r.decision === 'si')];
-  $('#aOk').disabled = true;
-  try {
-    await rpc('plan_agregar', {p_pedidos: entra.map(f => f.ot), p_fecha: $('#aFecha').value, p_hora: $('#aHora').value, p_ruta: $('#aRuta').value, p_corte: +$('#aCorte').value});
-    $('#dAgregar').close(); $('#fDia').value = $('#aFecha').value; SEL.clear(); refrescar();
-  } catch(e){ $('#aOk').disabled = false; aviso('#aRev', e); }
-};
-
-// ============ quitar y mover OTs ============
-$('#bQuitar').onclick = () => { $('#qTxt').textContent = `${SEL.size} OT(s) seleccionada(s) del ${fd($('#fDia').value)}. No se borran: quedan en el historial con el motivo.`; $('#dQuitar').showModal(); };
-$('#qOk').onclick = async () => {
-  try { await rpc('plan_quitar', {p_ids:[...SEL], p_motivo:$('#qMot').value}); SEL.clear(); $('#dQuitar').close(); refrescar(); }
-  catch(e){ $('#qTxt').textContent = errTxt(e); }
-};
-$('#bMover').onclick = () => { const l = PLAN.filter(p => SEL.has(p.id)); if (!l.length) return;
-  $('#mTxt').textContent = `${l.length} OT(s): ${l.slice(0,6).map(p => p.ot).join(', ')}${l.length > 6 ? '…' : ''}`;
-  $('#mFecha').value = l[0].fdesp; $('#mHora').value = l[0].hora; ponerRuta('#mRuta', l[0].ruta); $('#dMover').showModal(); };
-$('#mOk').onclick = async () => {
-  try { await rpc('plan_mover', {p_ids:[...SEL], p_fecha:$('#mFecha').value, p_hora:$('#mHora').value, p_ruta:$('#mRuta').value});
-    SEL.clear(); $('#dMover').close(); refrescar(); }
-  catch(e){ $('#mTxt').textContent = errTxt(e); }
-};
-
 // ============ planes pasados ============
 let PAS = [], PAS_SEL = null, PAS_FILTRO = 'pend', PAS_DET = [];
 const COL_EST = {'Completa':'t-ok', 'Salió después':'t-in', 'Parcial':'t-wa', 'No salió':'t-er'};
@@ -339,87 +288,268 @@ function pintarPasados(){
     <div><button class="btn" id="pasXls">Descargar este plan</button></div></div>`;
 }
 
-// ============ para planificar ============
-let PP_TAB = 'pend'; const PP_SEL = new Set();
-const ppPend = () => PP.filter(p => p.tipo === 'pend'), ppNue = () => PP.filter(p => p.tipo === 'nueva');
-function pintarPorPlan(){
-  const pa = ppPend(), nu = ppNue(), d = $('#fDia').value;
-  [...PP_SEL].forEach(o => { if (!PP.some(p => p.pedido === o)) PP_SEL.delete(o); });
-  const lista = PP_TAB === 'pend' ? pa : nu;
-  const ck = o => `<input type="checkbox" data-pp="${esc(o)}" ${PP_SEL.has(o)?'checked':''} aria-label="Elegir ${esc(o)}" style="min-height:0;width:18px;height:18px">`;
-  const filas = PP_TAB === 'pend'
-    ? lista.map(p => `<tr><td>${ck(p.pedido)}</td><td><b>${esc(p.pedido)}</b></td><td>${esc(p.cliente || '')}</td><td class="sub">${esc(p.motivo || '')}</td><td>${esc(fd(p.antes_fecha))} · ${esc(p.antes_hora || '')} · ${esc(p.antes_ruta || '')}</td><td class="n">${nf.format(p.unidades || 0)}</td><td class="n"><b style="color:var(--bad)">${nf.format(p.pendiente || 0)}</b></td><td><span class="tag ${COL_EST[p.estado] || ''}">${esc(p.estado)}</span></td></tr>`).join('')
-    : lista.map(n => `<tr><td>${ck(n.pedido)}</td><td><b>${esc(n.pedido)}</b></td><td>${esc(n.cliente || '')}</td><td class="sub">${esc(n.motivo || '')}</td><td>${n.registrada ? `${esc(fd(n.registrada.slice(0,10)))} ${esc(n.registrada.slice(11,16))}` : ''}</td><td class="n">${nf.format(n.unidades || 0)}</td><td><span class="tag ${/liber/i.test(n.estado || '') ? 't-ok' : 't-in'}">${esc(n.estado || '')}</span></td></tr>`).join('');
-  const th = PP_TAB === 'pend' ? '<th></th><th>OT</th><th>Cliente</th><th>Motivo</th><th>Estaba en</th><th class="n">Pedido</th><th class="n">Pendiente</th><th>Estado</th>'
-                               : '<th></th><th>OT</th><th>Cliente</th><th>Motivo</th><th>Registrada en W4W</th><th class="n">Unid.</th><th>W4W</th>';
-  $('#porPlan').hidden = !pa.length && !nu.length;
-  $('#porPlan').innerHTML = `<div class="cab"><div><h2>Para planificar</h2><div class="sub">OTs que todavía no tienen plan. Márcalas y agrégalas al plan del ${esc(fd(d))}.</div></div>
-      <div class="pp-tabs" role="group" aria-label="Lista"><button data-pp-tab="pend" aria-pressed="${PP_TAB==='pend'}">Quedaron pendientes<span class="cnt">${pa.length}</span></button><button data-pp-tab="nue" aria-pressed="${PP_TAB==='nue'}">Nuevas en W4W sin plan<span class="cnt" style="background:var(--navy)">${nu.length}</span></button></div></div>
-    <div style="padding:6px 18px 14px">${lista.length ? `<div style="overflow:auto;max-height:280px"><table><thead><tr>${th}</tr></thead><tbody>${filas}</tbody></table></div>` : '<div class="vacio">Nada pendiente aquí</div>'}
-      <div class="acc" style="justify-content:space-between;margin-top:10px"><span class="sub">${PP_TAB==='pend' ? 'No salieron completas en su plan (últimos 7 días) y no están en ningún plan posterior.' : 'Registradas en el W4W los últimos 7 días, sin liquidar y sin plan.'}</span>
-      <div class="acc"><button class="btn" data-pp-todas="1">Marcar todas</button><button class="btn pri" id="ppAdd" ${PP_SEL.size ? '' : 'disabled'}>Agregar ${PP_SEL.size || ''} al plan del ${esc(fd(d))}</button></div></div></div>`;
+// ============ lectura de plantilla (vieja: N° Pedido / Fecha de despacho / Hora despacho / Ruta · nueva: Pedido / Fecha / Hora / Ruta) ============
+function leerPlantilla(m, exigir){
+  const esPed = c => /^(n.?\s*)?pedido/i.test(String(c ?? '').trim());
+  const i = m.findIndex(r => r && r.some(esPed));
+  if (i < 0) throw new Error('No encuentro la columna "Pedido".');
+  const cab = m[i].map(c => String(c ?? '').trim().toLowerCase()), col = re => cab.findIndex(c => re.test(c));
+  const C = {ot:cab.findIndex(c => esPed(c)), desp:col(/^fecha/), hora:col(/^hora/), ruta:col(/^ruta/)};
+  if (exigir && (C.hora < 0 || C.ruta < 0)) throw new Error('Faltan columnas: el archivo debe tener Pedido, Fecha, Hora y Ruta.');
+  const v = (r, k) => C[k] < 0 ? null : r[C[k]];
+  return m.slice(i+1).filter(r => r && r[C.ot]).map(r => ({ot:String(r[C.ot]).trim().toUpperCase(), fdesp:aFecha(v(r,'desp')), hora:aHora(v(r,'hora')),
+    ruta:String(v(r,'ruta') ?? '').trim(), corte:1}));
 }
-$('#secPlan').addEventListener('change', e => { const c = e.target.closest('[data-pp]'); if (!c) return; c.checked ? PP_SEL.add(c.dataset.pp) : PP_SEL.delete(c.dataset.pp); pintarPorPlan(); });
+
+// ============ tira de días ============
+const NOM = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+const diaLargo = f => `${NOM[new Date(f + 'T12:00').getDay()]} ${fd(f)}`;
+function pintarDias(){
+  const d = $('#fDia').value, m = new Map(DIAS.map(x => [x.fecha, x]));
+  $('#dias').innerHTML = [-3,-2,-1,0,1,2,3].map(k => { const f = APP.masDias(d, k), x = m.get(f);
+    return `<button class="dia${k === 0 ? ' on' : ''}${x ? '' : ' vac'}${f === HOY() ? ' hoy' : ''}" data-dia="${f}">${esc(dia(f))}<small>${x ? `${nf.format(x.ots)} OTs` : 'sin plan'}</small></button>`; }).join('');
+}
+$('#dias').addEventListener('click', e => { const b = e.target.closest('[data-dia]'); if (b) irDia(b.dataset.dia); });
+$('#dPrev').onclick = () => irDia(APP.masDias($('#fDia').value, -1));
+$('#dNext').onclick = () => irDia(APP.masDias($('#fDia').value, 1));
+$('#fDia').onchange = () => irDia($('#fDia').value);
+function irDia(f){ if (!f) return; $('#fDia').value = f; limpiarPanel(); refrescar(); }
+
+// ============ estado de la carga del W4W ============
+const haceTxt = ms => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m/60)} h ${m % 60} min`; };
+const cargaAtrasada = () => !ULT || (Date.now() - ULT) > 30 * 60000;
+function pintarCarga(){
+  $('#cargaW4W').innerHTML = ULT ? `W4W actualizado <b style="color:${cargaAtrasada() ? 'var(--bad)' : 'inherit'}">${esc(p2(ULT.getHours()))}:${esc(p2(ULT.getMinutes()))}</b> (hace ${esc(haceTxt(Date.now() - ULT))})` : '';
+}
+
+// ============ plan del día (centro, solo lectura) ============
+const ACC = {SUBIDA:'Cargó el plan', AGREGAR:'Agregó OTs', MOVER:'Movió OTs', QUITAR:'Quitó OTs', EDITAR:'Editó', APLICAR:'Cambió el plan'};
+function txtHist(h){
+  const d = h.despues || {}, a = h.antes;
+  if (h.accion === 'SUBIDA') return `Cargó el plan (${(d.fechas || []).map(fd).join(', ')}): ${d.insertadas} OTs${d.reemplazadas ? `, reemplazó ${d.reemplazadas}` : ''}${d.parciales ? `, ${d.parciales} parciales` : ''}`;
+  if (h.accion === 'AGREGAR') return `Agregó ${d.insertadas ?? (d.pedidos || []).length} OT(s) al ${fd(h.fecha)} · ${d.ruta || ''} ${d.hora || ''}: ${(d.pedidos || []).slice(0,8).join(', ')}${(d.pedidos || []).length > 8 ? '…' : ''}`;
+  if (h.accion === 'APLICAR'){ const p = (d.filas || []).map(x => x.pedido), t = [d.nuevas && `agregó ${d.nuevas}`, d.movidas && `movió ${d.movidas}`, d.cambiadas && `cambió hora/ruta a ${d.cambiadas}`].filter(Boolean).join(', ');
+    return `Plan del ${fd(h.fecha)}: ${t || 'sin cambios'}${d.con_liquidadas ? ' (incluye liquidadas)' : ''}${d.con_pend_w4w ? ' (incluye pendientes de W4W)' : ''} · ${p.slice(0,8).join(', ')}${p.length > 8 ? '…' : ''}`; }
+  const ots = (a || []).map(x => x.pedido);
+  if (h.accion === 'MOVER') return `Movió ${d.n ?? ots.length} OT(s) a ${fd(d.fecha)} ${d.hora || ''} · ${d.ruta || ''}: ${ots.slice(0,8).join(', ')}${ots.length > 8 ? '…' : ''}`;
+  if (h.accion === 'QUITAR') return `Quitó ${d.n ?? ots.length} OT(s)${h.fecha ? ` del ${fd(h.fecha)}` : ''} (${d.motivo || ''}): ${ots.slice(0,8).join(', ')}${ots.length > 8 ? '…' : ''}`;
+  return ACC[h.accion] || h.accion;
+}
+const enLima = t => { const x = new Date(t); return {f: APP.iso(x), h: `${p2(x.getHours())}:${p2(x.getMinutes())}`}; };
+let SOLO_PEND = false;
+function marcarPendientes(){
+  for (const p of PLAN){ if (!p.pend){ p.pendTxt = null; continue; }
+    const en = p.en ? new Date(p.en) : null, ms = en ? Date.now() - en : 0;
+    const rojo = en && ULT && (ULT - en) > 2 * 3600000;   // hubo cargas buenas 2 h después de agregarla y sigue sin aparecer
+    p.pendTxt = ` <span class="tag ${rojo ? 't-er' : 't-wa'}">${rojo ? `no aparece en el W4W hace ${esc(haceTxt(ms))} → revisa el número` : `pendiente W4W${en ? ' · hace ' + esc(haceTxt(ms)) : ''}`}</span>`; }
+}
+function pintar(){
+  const d = $('#fDia').value, b = $('#pfBus').value.trim().toUpperCase();
+  marcarPendientes();
+  const npe = PLAN.filter(p => p.pend).length;
+  if (!npe) SOLO_PEND = false;
+  const l = PLAN.filter(p => (!b || p.ot.includes(b) || p.cliente.toUpperCase().includes(b)) && (!SOLO_PEND || p.pend));
+  const zl = PLAN.filter(p => zonaDe(p) === 'Lima').length, u = PLAN.reduce((a,p) => a + p.unidades, 0);
+  document.querySelectorAll('[data-dl]').forEach(x => x.textContent = fd(d));
+  $('#pTitulo').textContent = `Plan del ${diaLargo(d)}`;
+  const ult = PLAN.slice().sort((x,y) => String(y.en).localeCompare(String(x.en)))[0];
+  $('#pTag').innerHTML = ult?.en ? `<span class="tag t-ok">último cambio ${esc(enLima(ult.en).h)} · ${esc(ult.por)}</span>` : '';
+  $('#pkpis').innerHTML = [[nf.format(PLAN.length), 'OTs'], [nf.format(u), 'unidades'], [new Set(PLAN.map(p => p.ruta)).size, 'rutas'], [`${zl} / ${PLAN.length - zl}`, 'Lima / Provincia'],
+    [PLAN.filter(p => p.parcial).length, 'parciales']].map(([v,t]) => `<span><b>${esc(v)}</b> ${t}</span>`).join('') + '<span class="sp"></span><span class="sub">Solo lectura · los cambios se hacen en el panel de la derecha →</span>';
+  pintarCarga();
+  let av = '';
+  if (cargaAtrasada() && PLAN.length) av += `<div class="aviso er">⚠ El W4W no se actualiza ${ULT ? `hace <b>${esc(haceTxt(Date.now() - ULT))}</b>` : 'todavía'}: cliente, unidades y avance pueden estar desactualizados.</div>`;
+  if (npe) av += `<div class="aviso wa"><b>${npe} OT${npe > 1 ? 's' : ''} del día sigue${npe > 1 ? 'n' : ''} sin aparecer en el W4W</b> <button class="lnk" id="bSoloPend">${SOLO_PEND ? 'ver todas' : 'ver cuáles'}</button></div>`;
+  $('#pAvisos').innerHTML = av;
+  $('#plan').innerHTML = !PLAN.length
+    ? `<div class="vacio">No hay plan para el ${esc(diaLargo(d))}.<br><span class="sub">Agrega OTs desde el panel de la derecha (pegando celdas o subiendo el Excel).</span></div>`
+    : vista('dia', l, false);
+  $('#hist').innerHTML = HIST.map(h => { const t = enLima(h.en); return `<li><div class="sub">${esc(fd(t.f))} ${esc(t.h)} · <b>${esc(APP.aUsuario(h.usuario))}</b></div><div>${esc(txtHist(h))}</div></li>`; }).join('') || '<li class="sub">Sin cambios</li>';
+  pintarDias();
+}
+$('#pfBus').oninput = pintar;
+$('#pAvisos').addEventListener('click', e => { if (e.target.closest('#bSoloPend')){ SOLO_PEND = !SOLO_PEND; if (SOLO_PEND) VISTA.dia && (VISTA.dia.todo = true); pintar(); } });
+async function refrescar(){
+  try { await cargarDia(); pintar(); }
+  catch(e){ $('#pAvisos').innerHTML = `<div class="aviso er"><b>No se pudo leer el plan</b> ${esc(errTxt(e))}</div>`; }
+}
+
+// ============ menú ⋯ Más ============
+$('#bMas').onclick = e => { e.stopPropagation(); $('#pMenu').classList.toggle('open'); };
+document.addEventListener('click', e => { if (!e.target.closest('#pMenu')) $('#pMenu').classList.remove('open'); });
+$('#pMenu').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b) return; $('#pMenu').classList.remove('open');
+  const d = $('#fDia').value;
+  if (b.dataset.m === 'exportar') descargar(`plan_${d}.csv`, [['Pedido','Fecha','Hora','Ruta','Cliente','Canal','Zona','Unidades','Parcial','Pendiente W4W'],
+    ...PLAN.map(p => [p.ot, fd(p.fdesp) + '/' + p.fdesp.slice(0,4), p.hora, p.ruta, p.cliente, canalDe(p), zonaDe(p), p.unidades, p.parcial ? 'sí' : '', p.pend ? 'sí' : ''])]);
+  if (b.dataset.m === 'hist') $('#dHist').showModal();
+  if (b.dataset.m === 'reemplazar'){ REEMP = d; $('#cTitulo').textContent = `Reemplazar todo el plan del ${diaLargo(d)}`; paso1(); $('#dCarga').showModal(); }
+});
+
+// ============ panel derecho: tabla tipo Excel ============
+let MODO = 'agregar', G = [], RES = new Map(), T_REV = null, SEQ = 0, REVISANDO = false;
+const COLS = () => MODO === 'agregar' ? [['ot','Pedido','OT_00…'], ['fecha','Fecha','dd/mm/aaaa'], ['hora','Hora','08:00'], ['ruta','Ruta','elige']] : [['ot','Pedido','OT_00…']];
+const filaVacia = () => ({ot:'', fecha:'', hora:'', ruta:''});
+const fISO = s => { s = String(s || '').trim(); if (!s) return null; let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return s.slice(0,10);
+  m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})(?:[\/\-.](\d{2,4}))?$/); if (!m) return 'x';
+  const y = m[3] ? (m[3].length === 2 ? '20' + m[3] : m[3]) : $('#fDia').value.slice(0,4); return `${y}-${p2(m[2])}-${p2(m[1])}`; };
+const hNorm = s => { s = String(s || '').trim().toLowerCase(); if (!s) return null; const m = s.match(/^(\d{1,2})(?::(\d{2}))?\s*(a\.?\s*m\.?|p\.?\s*m\.?)?$/); if (!m) return 'x';
+  let h = +m[1]; if (m[3] && /p/.test(m[3]) && h < 12) h += 12; if (m[3] && /a/.test(m[3]) && h === 12) h = 0; return h > 23 || +(m[2] || 0) > 59 ? 'x' : `${p2(h)}:${m[2] || '00'}`; };
+const fVer = iso => iso ? `${iso.slice(8,10)}/${iso.slice(5,7)}/${iso.slice(0,4)}` : '';
+function pintarGrid(){
+  while (G.length < 6 || G[G.length-1].ot) G.push(filaVacia());
+  const c = COLS(), d = $('#fDia').value;
+  $('#pGrid').innerHTML = `<thead><tr><th class="nn"></th><th class="ic"></th>${c.map(x => `<th>${x[1]}</th>`).join('')}</tr></thead><tbody>${G.map((r,i) => {
+    const e = RES.get(i);
+    return `<tr><td class="nn">${i+1}</td><td class="ic ${e ? e.c : ''}" title="${esc(e ? e.t : '')}">${e ? e.i : ''}</td>${c.map(([k,,ph]) =>
+      `<td><input data-r="${i}" data-k="${k}" value="${esc(k === 'fecha' ? (r.fecha ? fVer(r.fecha) : '') : r[k])}" placeholder="${i === 0 ? (k === 'fecha' ? fVer(d) : ph) : ''}"${k === 'ruta' ? ' list="dlRutas"' : ''} autocomplete="off" spellcheck="false"></td>`).join('')}</tr>`; }).join('')}</tbody>`;
+}
+$('#pGrid').addEventListener('input', e => { const x = e.target.closest('input[data-r]'); if (!x) return; const r = G[+x.dataset.r], k = x.dataset.k;
+  r[k] = k === 'fecha' ? (fISO(x.value) || '') : (k === 'ot' ? x.value.trim().toUpperCase() : x.value.trim());
+  if (k === 'fecha') r._fTxt = x.value;
+  if (k === 'ot' && +x.dataset.r === G.length - 1 && x.value){ G.push(filaVacia()); const tb = $('#pGrid tbody'); tb.insertAdjacentHTML('beforeend', `<tr><td class="nn">${G.length}</td><td class="ic"></td>${COLS().map(([k2]) => `<td><input data-r="${G.length-1}" data-k="${k2}"${k2 === 'ruta' ? ' list="dlRutas"' : ''} autocomplete="off" spellcheck="false"></td>`).join('')}</tr>`); }
+  programarRevision(); });
+$('#pGrid').addEventListener('paste', e => { const x = e.target.closest('input[data-r]'); if (!x) return;
+  const t = (e.clipboardData || window.clipboardData).getData('text'); if (!/[\t\n]/.test(t.trim())) return; e.preventDefault();
+  const c = COLS().map(z => z[0]), r0 = +x.dataset.r, c0 = c.indexOf(x.dataset.k);
+  t.replace(/\r/g, '').split('\n').filter(l => l.trim()).forEach((l, i) => { while (G.length <= r0 + i) G.push(filaVacia());
+    l.split('\t').forEach((v, j) => { const k = c[c0 + j]; if (!k) return; v = v.trim();
+      G[r0+i][k] = k === 'fecha' ? (fISO(v) || '') : k === 'ot' ? v.toUpperCase() : k === 'hora' ? (hNorm(v) === 'x' ? v : (hNorm(v) || '')) : v; }); });
+  pintarGrid(); programarRevision(true); });
+$('#pGrid').addEventListener('keydown', e => { const x = e.target.closest('input[data-r]'); if (!x || !['Enter','ArrowDown','ArrowUp'].includes(e.key) || (e.key !== 'Enter' && x.list && x.value)) return;
+  const n = $(`#pGrid input[data-r="${+x.dataset.r + (e.key === 'ArrowUp' ? -1 : 1)}"][data-k="${x.dataset.k}"]`); if (n){ e.preventDefault(); n.focus(); } });
+$('#pFila').onclick = () => { G.push(filaVacia()); pintarGrid(); };
+$('#pLimpiar').onclick = () => limpiarPanel();
+function limpiarPanel(){ G = []; RES.clear(); $('#pVal').innerHTML = ''; pintarGrid(); pintarPie(); }
+document.querySelectorAll('[data-md]').forEach(b => b.onclick = () => { MODO = b.dataset.md;
+  document.querySelectorAll('[data-md]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  $('#pCols').innerHTML = MODO === 'agregar' ? 'Columnas: <b>Pedido · Fecha · Hora · Ruta</b>' : 'Columna: <b>Pedido</b> (lo demás se ignora)';
+  $('#pMot').hidden = MODO !== 'quitar'; $('#pMot').style.display = MODO === 'quitar' ? 'flex' : 'none'; limpiarPanel(); });
+$('#pPlant').onclick = () => { const cab = [['Pedido','Fecha','Hora','Ruta']];
+  if (!window.XLSX) return descargar('Plantilla_plan_dia.csv', cab);
+  const ws = XLSX.utils.aoa_to_sheet(cab); ws['!cols'] = [{wch:16},{wch:12},{wch:8},{wch:22}];
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Plan'); XLSX.writeFile(wb, 'Plantilla_plan_dia.xlsx'); };
+const pDrop = $('#pDrop');
+pDrop.ondragover = e => { e.preventDefault(); pDrop.classList.add('sobre'); }; pDrop.ondragleave = () => pDrop.classList.remove('sobre');
+pDrop.ondrop = e => { e.preventDefault(); pDrop.classList.remove('sobre'); if (e.dataTransfer.files[0]) subirArchivo(e.dataTransfer.files[0]); };
+$('#pArch').onchange = e => { if (e.target.files[0]) subirArchivo(e.target.files[0]); e.target.value = ''; };
+async function subirArchivo(file){
+  try { if (!window.XLSX) throw new Error('Se necesita internet para leer el Excel (librería XLSX).');
+    const wb = XLSX.read(await file.arrayBuffer(), {cellDates:false}), ws = wb.Sheets['Plan'] || wb.Sheets['D_B'] || wb.Sheets[wb.SheetNames[0]];
+    const f = leerPlantilla(XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:null}), MODO === 'agregar');
+    if (!f.length) throw new Error('El archivo no tiene OTs debajo de los encabezados.');
+    G = f.map(x => ({ot:x.ot, fecha:x.fdesp || '', hora:x.hora || '', ruta:x.ruta || ''})); RES.clear(); pintarGrid(); programarRevision(true);
+    $('#pInfo').textContent = `${file.name} · ${f.length} filas`;
+  } catch(e){ $('#pVal').innerHTML = `<div class="aviso er">${esc(errTxt(e))}</div>`; }
+}
+
+// ============ revisión automática (✓ ! ? ✕) ============
+const ICO = {ok:['✓','ok'], wa:['!','wa'], pr:['?','pr'], er:['✕','er'], eq:['=','eq']};
+function programarRevision(ya){ clearTimeout(T_REV); REVISANDO = true; pintarPie(); T_REV = setTimeout(revisarPanel, ya ? 0 : 600); }
+async function revisarPanel(){
+  const d = $('#fDia').value, idx = [], filas = [];
+  G.forEach((r,i) => { if (!r.ot) return; idx.push(i);
+    filas.push(MODO === 'agregar' ? {pedido:r.ot, fecha:r.fecha && r.fecha !== 'x' ? r.fecha : d, hora:hNorm(r.hora) === 'x' ? r.hora : (hNorm(r.hora) || ''), ruta:r.ruta} : {pedido:r.ot}); });
+  RES.clear();
+  if (!filas.length){ REVISANDO = false; $('#pVal').innerHTML = ''; pintarGrid(); pintarPie(); return; }
+  const s = ++SEQ;
+  try {
+    const r = await rpc('plan_revisar_dia', {p_fecha:d, p_filas:filas, p_modo:MODO});
+    if (s !== SEQ) return;
+    for (const x of r){ const i = idx[x.n - 1], g = G[i]; RES.set(i, interpretar(x, g, d)); }
+    REVISANDO = false;
+  } catch(e){ if (s !== SEQ) return; REVISANDO = false; $('#pVal').innerHTML = `<div class="aviso er">No se pudo revisar: ${esc(errTxt(e))}</div>`; pintarPie(); return; }
+  // pinta los íconos sin perder el foco de la celda
+  document.querySelectorAll('#pGrid tbody tr').forEach((tr, i) => { const e = RES.get(i), td = tr.cells[1]; td.className = 'ic ' + (e ? e.c : ''); td.textContent = e ? e.i : ''; td.title = e ? e.t : ''; });
+  $('#pVal').innerHTML = [...RES.entries()].sort((a,b) => a[0]-b[0]).map(([i,e]) => `<div class="vr ${e.c}"><span class="ic ${e.c}">${e.i}</span><div><b>${esc(e.ot)}</b><div>${esc(e.t)}</div></div></div>`).join('');
+  pintarPie();
+}
+function interpretar(x, g, d){
+  const cli = x.cliente ? `${x.cliente} · ${nf.format(x.unidades || 0)} u.` : '', hr = `${x.hora} · ${x.ruta}`;
+  let k, t;
+  switch (x.estado){
+    case 'NUEVA': k = 'ok'; t = `${cli} · ${hr}`; break;
+    case 'SIN_CAMBIO': k = 'eq'; t = `Ya está así en el plan del ${fd(x.fecha)} (sin cambios)`; break;
+    case 'CAMBIA': k = 'wa'; t = `Ya está en el ${fd(x.fecha)}: ${x.ya_hora} · ${x.ya_ruta} → ${hr}`; break;
+    case 'MUEVE': k = 'wa'; t = `Está en el plan del ${fd(x.ya_fecha)} → se mueve al ${fd(x.fecha)} · ${hr}`; break;
+    case 'PARCIAL': k = 'wa'; t = `Parcial: estaba en el plan del ${fd(x.antes_fecha)} · ${cli}`; break;
+    case 'LIQUIDADA': k = 'pr'; t = `Liquidada${x.liq_en ? ' el ' + fd(String(x.liq_en).slice(0,10)) : ''} → al aplicar te pregunto si la agregas igual`; break;
+    case 'NO_W4W': k = 'pr'; t = 'No está en el W4W → al aplicar te pregunto si la agregas como pendiente de W4W'; break;
+    case 'REPETIDA': k = 'er'; t = 'Repetida en la tabla (se toma la primera)'; break;
+    case 'INCOMPLETA': k = 'er'; t = !x.hora ? 'Falta la hora' : !x.ruta ? 'Falta la ruta' : `Hora no válida: "${x.hora}"`; break;
+    case 'QUITA': k = 'ok'; t = `${cli || x.pedido} → sale del ${fd(d)}`; break;
+    case 'NO_ESTA': k = 'er'; t = `No está en el plan del ${fd(d)}`; break;
+    default: k = 'er'; t = x.estado;
+  }
+  if (MODO === 'agregar' && g.fecha === 'x'){ k = 'er'; t = `Fecha no válida: "${g._fTxt || ''}"`; }
+  else if (MODO === 'agregar' && !['er','eq'].includes(k)){
+    if (x.fecha !== d){ t += ` · va al ${fd(x.fecha)}, no al ${fd(d)}`; if (k === 'ok') k = 'wa'; }
+    if (x.ruta && !RUTAS.includes(x.ruta)){ t += ' · ruta nueva'; if (k === 'ok') k = 'wa'; }
+  }
+  return {i:ICO[k][0], c:ICO[k][1], t, ot:x.pedido, estado:x.estado, fecha:x.fecha, liq:x.liq_en};
+}
+function pintarPie(){
+  const d = $('#fDia').value, v = [...RES.values()];
+  const n = v.filter(e => MODO === 'agregar' ? !['er','eq'].includes(e.c) : e.estado === 'QUITA').length;
+  $('#pAplicar').className = 'btn ' + (MODO === 'agregar' ? 'pri' : 'pel');
+  $('#pAplicar').textContent = MODO === 'agregar' ? `Aplicar al ${fd(d)}` : `Quitar del ${fd(d)}`;
+  $('#pAplicar').disabled = REVISANDO || !n;
+  if (REVISANDO && G.some(r => r.ot)) $('#pInfo').textContent = 'Revisando…';
+  else if (v.length) $('#pInfo').textContent = `${n} de ${v.length} se pueden ${MODO === 'agregar' ? 'aplicar' : 'quitar'}`;
+  else $('#pInfo').textContent = 'Escribe, pega o sube OTs';
+}
+
+// ============ aplicar / quitar ============
+function confirmar(titulo, html, si, no){
+  return new Promise(res => { $('#kTit').textContent = titulo; $('#kCuerpo').innerHTML = html; $('#kSi').textContent = si; $('#kNo').textContent = no;
+    const fin = v => { $('#dConf').close(); res(v); };
+    $('#kSi').onclick = () => fin(true); $('#kNo').onclick = () => fin(false); $('#dConf').onclose = () => res(null); $('#dConf').showModal(); });
+}
+$('#pAplicar').onclick = async () => {
+  const d = $('#fDia').value, v = [...RES.values()], btn = $('#pAplicar');
+  try {
+    if (MODO === 'quitar'){
+      const q = v.filter(e => e.estado === 'QUITA').map(e => e.ot);
+      const ok = await confirmar(`Quitar ${q.length} OT(s) del plan del ${fd(d)}`, `<div>${esc(q.slice(0,30).join(', '))}${q.length > 30 ? '…' : ''}</div><div class="sub">Motivo: <b>${esc($('#qMot').value)}</b>. No se borran: quedan en el historial.</div>`, 'Sí, quitar', 'Cancelar');
+      if (!ok) return;
+      btn.disabled = true; const n = await rpc('plan_quitar_pedidos', {p_fecha:d, p_pedidos:q, p_motivo:$('#qMot').value});
+      limpiarPanel(); $('#pVal').innerHTML = `<div class="aviso ok">✓ ${n} OT(s) quitadas del ${fd(d)}</div>`; await refrescar(); return;
+    }
+    const liq = v.filter(e => e.estado === 'LIQUIDADA'), pen = v.filter(e => e.estado === 'NO_W4W');
+    let conLiq = false, conPen = false;
+    if (liq.length || pen.length){
+      const atr = cargaAtrasada();
+      const html = (liq.length ? `<div><b>Estas OTs ya salieron completas en el W4W:</b><ul>${liq.map(e => `<li><b>${esc(e.ot)}</b> — liquidada${e.liq ? ' el ' + esc(fd(String(e.liq).slice(0,10))) : ''}</li>`).join('')}</ul></div>` : '') +
+        (pen.length ? `<div><b>Estas OTs aún no están en el W4W:</b><ul>${pen.map(e => `<li><b>${esc(e.ot)}</b></li>`).join('')}</ul>
+          <div class="sub">Última actualización del W4W: <b>${ULT ? `${p2(ULT.getHours())}:${p2(ULT.getMinutes())} (hace ${esc(haceTxt(Date.now() - ULT))})` : 'sin datos'}</b>. Si entran, quedan como <b>pendiente de W4W</b> y se completan solas cuando aparezcan.</div>
+          ${atr ? `<div class="aviso er" style="margin-top:8px">⚠ El W4W no se actualiza hace ${esc(ULT ? haceTxt(Date.now() - ULT) : 'mucho')}. Es posible que estas OTs sí existan y la carga no las haya traído.</div>` : ''}</div>` : '');
+      const r = await confirmar('Hay OTs que necesitan tu confirmación', html + `<div><b>¿Deseas agregarlas igual al plan?</b></div>`, 'Sí, agregarlas igual', 'No, solo las demás');
+      if (r === null) return;
+      conLiq = conPen = r;
+      if (!r && !v.some(e => ['ok','wa'].includes(e.c))) return;
+    }
+    btn.disabled = true; btn.textContent = 'Aplicando…';
+    const filas = G.filter(r => r.ot).map(r => ({pedido:r.ot, fecha:r.fecha && r.fecha !== 'x' ? r.fecha : d, hora:hNorm(r.hora) === 'x' ? r.hora : (hNorm(r.hora) || ''), ruta:r.ruta}));
+    const r = await rpc('plan_aplicar', {p_fecha:d, p_filas:filas, p_con_liquidadas:conLiq, p_con_pend_w4w:conPen});
+    limpiarPanel();
+    $('#pVal').innerHTML = `<div class="aviso ok">✓ Listo: ${[r.nuevas && `${r.nuevas} agregadas`, r.movidas && `${r.movidas} movidas`, r.cambiadas && `${r.cambiadas} con hora/ruta cambiada`].filter(Boolean).join(' · ') || 'sin cambios'}. Queda en el historial.</div>`;
+    await refrescar();
+  } catch(e){ $('#pVal').insertAdjacentHTML('afterbegin', `<div class="aviso er">${esc(errTxt(e))}</div>`); pintarPie(); }
+};
+
+// ============ pestañas Plan del día / Planes pasados ============
 $('#secPlan').addEventListener('click', e => {
   const t = e.target.closest('[data-tab]'); if (t){ $('#tabs').querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b === t));
-    const pas = t.dataset.tab === 'pas'; $('#secPas').hidden = pas ? false : true; $('#secDia').hidden = pas;
-    $('#secPas').style.display = pas ? 'flex' : 'none'; $('#secDia').style.display = pas ? 'none' : 'flex';
-    document.querySelectorAll('#bCargar,#bAgregar,#bMover,#bQuitar,#fDia').forEach(x => x.closest('label') ? x.closest('label').hidden = pas : x.hidden = pas); if (pas) cargarPasados(); return; }
+    const pas = t.dataset.tab === 'pas'; $('#secPas').hidden = !pas; $('#secDia').hidden = pas;
+    $('#secPas').style.display = pas ? 'flex' : 'none'; $('#secDia').style.display = pas ? 'none' : '';
+    ['#dPrev','#dias','#dNext','#fDia'].forEach(s => $(s).style.visibility = pas ? 'hidden' : ''); if (pas) cargarPasados(); return; }
   const r = e.target.closest('[data-pas]'); if (r){ PAS_SEL = r.dataset.pas; cargarPasado().catch(er => aviso('#pasDet', er)); return; }
   const pf = e.target.closest('[data-pf]'); if (pf){ PAS_FILTRO = pf.dataset.pf; pintarPasados(); return; }
   if (e.target.closest('#pasXls')){
     descargar(`plan_${PAS_SEL}.csv`, [['OT','Cliente','Fecha despacho','Hora','Ruta','Pedido','Liquidado ese día','Liquidado después','Pendiente','Estado','Replanificada'],
       ...PAS_DET.map(o => [o.pedido, o.cliente, PAS_SEL, o.hora, o.ruta, o.pedido_u, o.liq_dia, o.liq_despues, o.pendiente, o.estado, o.replanificada || ''])]); return; }
-  const tt = e.target.closest('[data-pp-tab]'); if (tt){ PP_TAB = tt.dataset.ppTab; PP_SEL.clear(); pintarPorPlan(); return; }
-  if (e.target.closest('[data-pp-todas]')){ (PP_TAB === 'pend' ? ppPend() : ppNue()).forEach(o => PP_SEL.add(o.pedido)); pintarPorPlan(); return; }
-  if (e.target.closest('#ppAdd')){ $('#bAgregar').click(); $('#aOts').value = [...PP_SEL].join('\n');
-    const prev = PP_TAB === 'pend' && ppPend().find(p => PP_SEL.has(p.pedido));
-    if (prev){ ponerRuta('#aRuta', prev.antes_ruta); if (prev.antes_hora) $('#aHora').value = prev.antes_hora; }   // propone la ruta y hora que tenía
-    PP_SEL.clear(); revisarAgregar(true); return; }
   if (e.target.closest('[data-cerrar]')) e.target.closest('dialog').close();
 });
 
-// ============ plan del día ============
-const ACC = {SUBIDA:'Cargó el plan', AGREGAR:'Agregó OTs', MOVER:'Movió OTs', QUITAR:'Quitó OTs', EDITAR:'Editó'};
-function txtHist(h){
-  const d = h.despues || {}, a = h.antes;
-  if (h.accion === 'SUBIDA') return `Cargó el plan (${(d.fechas || []).map(fd).join(', ')}): ${d.insertadas} OTs${d.reemplazadas ? `, reemplazó ${d.reemplazadas}` : ''}${d.parciales ? `, ${d.parciales} parciales` : ''}`;
-  if (h.accion === 'AGREGAR') return `Agregó ${d.insertadas ?? (d.pedidos || []).length} OT(s) al ${fd(h.fecha)} · ${d.ruta || ''} ${d.hora || ''}: ${(d.pedidos || []).slice(0,8).join(', ')}${(d.pedidos || []).length > 8 ? '…' : ''}`;
-  const ots = (a || []).map(x => x.pedido);
-  if (h.accion === 'MOVER') return `Movió ${d.n ?? ots.length} OT(s) a ${fd(d.fecha)} ${d.hora || ''} · ${d.ruta || ''}: ${ots.slice(0,8).join(', ')}${ots.length > 8 ? '…' : ''}`;
-  if (h.accion === 'QUITAR') return `Quitó ${d.n ?? ots.length} OT(s) (${d.motivo || ''}): ${ots.slice(0,8).join(', ')}${ots.length > 8 ? '…' : ''}`;
-  return ACC[h.accion] || h.accion;
-}
-const enLima = t => { const x = new Date(t); return {f: APP.iso(x), h: `${p2(x.getHours())}:${p2(x.getMinutes())}`}; };
-function pintar(){
-  const d = $('#fDia').value, b = $('#pfBus').value.trim().toUpperCase();
-  [...SEL].forEach(id => { if (!PLAN.some(p => p.id === id)) SEL.delete(id); });
-  const l = PLAN.filter(p => !b || p.ot.includes(b) || p.cliente.toUpperCase().includes(b));
-  const zl = PLAN.filter(p => zonaDe(p) === 'Lima').length;
-  $('#pTitulo').textContent = `Plan del ${dia(d)}`;
-  $('#pkpis').innerHTML = [['OTs planificadas', PLAN.length], ['Unidades', nf.format(PLAN.reduce((a,p)=>a+p.unidades,0))], ['Rutas', new Set(PLAN.map(p=>p.ruta)).size],
-    ['Lima / Provincia', `${zl} / ${PLAN.length - zl}`], ['Parciales · pend. W4W', `${PLAN.filter(p => p.parcial).length} · ${PLAN.filter(p => p.pend).length}`]]
-    .map(([t,v]) => `<div class="kpi"><div class="sub">${t}</div><b>${esc(v)}</b></div>`).join('');
-  $('#plan').innerHTML = !PLAN.length
-    ? `<div class="vacio">No hay plan para el ${esc(fd(d))}.<br><br><button class="btn pri" data-ir="cargar">Cargar plan</button></div>`
-    : `<div style="padding:14px 18px">${vista('dia', l, true)}<div class="sub" style="margin-top:8px">Para mover o quitar OTs: abre el cliente (o la ruta) y marca las OTs.</div></div>`;
-  const ult = PLAN.slice().sort((x,y) => String(y.en).localeCompare(String(x.en)))[0], npa = ppPend().length;
-  $('#estado').className = 'estado' + (PLAN.length ? '' : ' no');
-  $('#estado').innerHTML = PLAN.length
-    ? `<b>✔ Plan del ${esc(fd(d))} cargado</b><span class="sub">${PLAN.length} OTs · ${nf.format(PLAN.reduce((a,p)=>a+p.unidades,0))} u. · ${new Set(PLAN.map(p=>p.ruta)).size} rutas</span>${ult?.en ? `<span class="sub">último cambio: <b>${esc(ult.por)}</b> ${esc(fd(enLima(ult.en).f))} ${esc(enLima(ult.en).h)}</span>` : ''}<span class="sub" style="margin-left:auto">${npa ? `<b style="color:var(--mid)">${npa} OTs pendientes de días anteriores sin planificar</b>` : 'sin pendientes de días anteriores'}</span>`
-    : `<b>Todavía no hay plan para el ${esc(fd(d))}</b><span class="sub">Carga el Excel o agrega OTs desde "Para planificar".</span><button class="btn pri" style="margin-left:auto" data-ir="cargar">Cargar plan</button>`;
-  pintarPorPlan();
-  $('#bMover').disabled = !SEL.size; $('#bMover').textContent = SEL.size ? `Mover OTs (${SEL.size})` : 'Mover OTs';
-  $('#bQuitar').disabled = !SEL.size; $('#bQuitar').textContent = SEL.size ? `Quitar OTs (${SEL.size})` : 'Quitar OTs';
-  $('#pcTodo').checked = PLAN.length > 0 && PLAN.every(p => SEL.has(p.id));
-  $('#hist').innerHTML = HIST.map(h => { const t = enLima(h.en); return `<li><div class="sub">${esc(fd(t.f))} ${esc(t.h)} · <b>${esc(APP.aUsuario(h.usuario))}</b></div><div>${esc(txtHist(h))}</div></li>`; }).join('') || '<li class="sub">Sin cambios</li>';
-}
-$('#plan').addEventListener('change', e => { const c = e.target.closest('[data-s]'); if (!c) return; c.checked ? SEL.add(+c.dataset.s) : SEL.delete(+c.dataset.s); pintar(); });
-$('#secPlan').addEventListener('click', e => { if (e.target.closest('[data-ir="cargar"]')) $('#bCargar').click(); });
-$('#pcTodo').onchange = e => { PLAN.forEach(p => e.target.checked ? SEL.add(p.id) : SEL.delete(p.id)); pintar(); };
-$('#fDia').onchange = () => { SEL.clear(); refrescar(); };
-$('#pfBus').oninput = pintar;
-$('#bCargar').onclick = () => { paso1(); $('#dCarga').showModal(); };
-
-window.PLAN = {mostrar(){ if (!LISTO){ LISTO = true; $('#fDia').value = HOY(); } refrescar(); }};
+setInterval(() => { if (APP.pestana() === 'Plan' && !document.hidden){ pintarCarga(); } }, 60000);
+window.PLAN = {mostrar(){ if (!LISTO){ LISTO = true; $('#fDia').value = HOY(); $('[data-md="agregar"]').click(); } refrescar(); }};
 }

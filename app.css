@@ -266,3 +266,56 @@ body.tv .top{display:none}
 #secAco table.td tr.f0 td.hl{background:#2d4f8a;color:#fff}#secAco table.td tr.ru td.hl{background:#e2eaf7}
 #secAco table.td tr.tt td{background:#c9d6ea;font-weight:700;border-top:2px solid var(--navy)}
 #secAco .cv{display:inline-block;width:18px;opacity:.75}
+
+/* ===== Plan por día (vista nueva) ===== */
+#secPlan .pag.pd{max-width:none;padding:12px 16px 12px;gap:10px}
+#secPlan .dbar{display:flex;align-items:center;gap:8px;padding:8px 12px;flex-wrap:wrap}
+#secPlan .dbar .vt{font:700 16px "Space Grotesk",sans-serif;margin-right:4px}
+#secPlan .btn.fl{min-height:34px;padding:4px 10px;border:none;background:transparent}
+#secPlan .dias{display:flex;gap:6px}
+#secPlan .dia{border:1px solid #dfe5ec;background:#fff;border-radius:9px;padding:4px 10px;cursor:pointer;text-align:center;min-width:72px;font:600 13px Inter,sans-serif;color:var(--ink)}
+#secPlan .dia small{display:block;font-weight:500;color:var(--mut);font-size:11px}
+#secPlan .dia.on{background:var(--navy);border-color:var(--navy);color:#fff}#secPlan .dia.on small{color:#c9d5ea}
+#secPlan .dia.vac{opacity:.6}#secPlan .dia.hoy:not(.on){border-color:var(--navy)}
+#secPlan .sp{flex:1}
+#secPlan .pdgrid{display:grid;grid-template-columns:minmax(0,1fr) 460px;gap:12px;height:calc(100vh - 150px);min-height:540px}
+#secPlan .pdgrid[hidden]{display:none}
+#secPlan .pcen,#secPlan .pder{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+#secPlan .pcen .cab,#secPlan .pder .cab{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+#secPlan .pcen .scroll{flex:1;min-height:0;overflow:auto;padding:10px 14px}
+#secPlan .pk{display:flex;gap:16px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--line);color:var(--mut);font-size:13px;flex-wrap:wrap}
+#secPlan .pk b{color:var(--ink);font:700 16px "Space Grotesk",sans-serif}
+#secPlan .aviso{margin:8px 14px 0;padding:8px 12px;border-radius:9px;border:1px solid var(--line);font-size:13px}
+#secPlan .aviso.wa{background:#fff8e8;border-color:#f1d49b}#secPlan .aviso.er{background:#fdf0ef;border-color:#f3bcb8;color:#8a2a20}#secPlan .aviso.ok{background:#eaf6ef;border-color:#bfe2cd;color:#1d6b40}
+#secPlan .pder .aviso{margin:8px 0}
+#secPlan .lnk{border:none;background:none;color:var(--navy);text-decoration:underline;cursor:pointer;font:600 13px Inter,sans-serif;padding:0;min-height:0}
+#secPlan .menu{position:relative}
+#secPlan .menu .dd{display:none;position:absolute;right:0;top:110%;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px #0002;min-width:300px;z-index:20;padding:4px}
+#secPlan .menu.open .dd{display:block}
+#secPlan .dd button{display:block;width:100%;text-align:left;border:none;background:none;padding:9px 10px;border-radius:7px;cursor:pointer;font:600 13.5px Inter,sans-serif;color:var(--ink)}
+#secPlan .dd button:hover{background:#f3f5f9}#secPlan .dd small{display:block;font-weight:400;color:var(--mut);font-size:12px}
+#secPlan .dd hr{border:none;border-top:1px solid var(--line);margin:4px 0}#secPlan .dd .peligro{color:var(--bad)}
+#secPlan .pin{display:flex;flex-direction:column;gap:8px;padding:10px 14px}
+#secPlan .vsel.md{display:grid;grid-template-columns:1fr 1fr}
+#secPlan .drop.chico{border:2px dashed #d3dbe4;border-radius:10px;padding:10px;text-align:center;cursor:pointer;display:flex;flex-direction:column;gap:2px}
+#secPlan .drop.chico.sobre{border-color:var(--navy);background:#eef4ff}
+#secPlan .gx{border:1px solid var(--line);border-radius:9px;overflow:auto;max-height:230px}
+#secPlan #pGrid{border-collapse:collapse;width:100%;font-size:13px}
+#secPlan #pGrid th{position:sticky;top:0;background:#f7f9fc;font-size:11.5px;color:var(--mut);text-align:left;padding:5px 6px;z-index:1}
+#secPlan #pGrid td{padding:0;border:1px solid #edf0f5}
+#secPlan #pGrid input{border:none;border-radius:0;min-height:30px;width:100%;padding:4px 6px;font:13px Inter,sans-serif;background:transparent}
+#secPlan #pGrid input:focus{outline:2px solid var(--navy);outline-offset:-2px;background:#fff}
+#secPlan #pGrid td.nn,#secPlan #pGrid th.nn{width:26px;text-align:center;color:var(--mut);background:#f7f9fc;font-size:12px}
+#secPlan #pGrid .ic{width:22px;text-align:center;font-weight:800}
+#secPlan .ic.ok{color:var(--ok)}#secPlan .ic.wa{color:#c27c00}#secPlan .ic.pr{color:#8e44ad}#secPlan .ic.er{color:var(--bad)}#secPlan .ic.eq{color:var(--mut)}
+#secPlan #pGrid input[data-k="ot"]{min-width:118px}#secPlan #pGrid input[data-k="fecha"]{min-width:86px}#secPlan #pGrid input[data-k="hora"]{min-width:52px}#secPlan #pGrid input[data-k="ruta"]{min-width:120px}
+#secPlan .pder .scroll{flex:1;min-height:0;overflow:auto;padding:0 14px;border-top:1px solid var(--line)}
+#secPlan .vr{display:flex;gap:8px;padding:7px 0;border-bottom:1px solid #f0f2f6;font-size:12.5px}
+#secPlan .vr>.ic{width:16px;font-weight:800;text-align:center}
+#secPlan .vr div div{color:var(--mut)}#secPlan .vr.er div div,#secPlan .vr.pr div div{color:inherit}
+#secPlan .vr.er div div{color:var(--bad)}#secPlan .vr.wa div div{color:#9a6200}#secPlan .vr.pr div div{color:#7d3c98}
+#secPlan .pie{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px;border-top:1px solid var(--line);background:#fafbfd}
+#secPlan .btn.pel{color:#fff;background:var(--bad);border-color:var(--bad)}
+#secPlan #dConf ul{margin:6px 0 10px 18px;padding:0}
+@media (max-width:1100px){#secPlan .pdgrid{grid-template-columns:1fr;height:auto}#secPlan .pcen .scroll{max-height:70vh}}
+#secPlan #dConf,#secPlan #dHist{width:min(640px,96vw)}
