@@ -73,7 +73,8 @@ const SEL = new Set();
 function vista(cont, filas, conSel){
   const V = VISTA[cont] || (VISTA[cont] = {modo:'td', agr:'cz', abiertos:new Set(), todo:false, celda:null, cerrados:new Set()});
   if (cont === 'dia'){ V.modo = 'td'; V.agr = 'cz'; }
-  const sel = cont === 'dia' ? `<div class="acc" style="justify-content:flex-end;margin-bottom:8px"><button class="btn" data-cont="${cont}" data-abrir="1">Abrir todo</button><button class="btn" data-cont="${cont}" data-abrir="0">Cerrar todo</button></div>` : `<div class="acc" style="justify-content:space-between;margin-bottom:10px"><div class="vsel" role="group" aria-label="Vista del plan" data-cont="${cont}">${[['td','Como la tabla dinámica'],['mx','Hora × Ruta'],['tj','Tarjetas por ruta']]
+  if (V.zonas === undefined){ try { V.zonas = localStorage.getItem('plan_zonas') !== '0'; } catch(e){ V.zonas = true; } }
+  const sel = cont === 'dia' ? `<div class="acc" style="justify-content:flex-end;margin-bottom:8px"><label class="sub" style="display:flex;gap:6px;align-items:center;margin-right:auto;cursor:pointer"><input type="checkbox" data-zonas="${cont}" ${V.zonas ? 'checked' : ''} style="min-height:0;width:18px;height:18px"> Separar Lima / Provincia</label><button class="btn" data-cont="${cont}" data-abrir="1">Abrir todo</button><button class="btn" data-cont="${cont}" data-abrir="0">Cerrar todo</button></div>` : `<div class="acc" style="justify-content:space-between;margin-bottom:10px"><div class="vsel" role="group" aria-label="Vista del plan" data-cont="${cont}">${[['td','Como la tabla dinámica'],['mx','Hora × Ruta'],['tj','Tarjetas por ruta']]
     .map(([k,t]) => `<button data-modo="${k}" aria-pressed="${V.modo===k}">${t}</button>`).join('')}</div>${V.modo==='td' ? `<div class="acc"><div class="vsel" role="group" aria-label="Agrupar" data-cont="${cont}">${[['cz','Canal › Zona › Cliente'],['dh','Despacho › Hora › Ruta']].map(([k,t]) => `<button data-agr="${k}" aria-pressed="${V.agr===k}">${t}</button>`).join('')}</div><button class="btn" data-cont="${cont}" data-abrir="1">Abrir todo</button><button class="btn" data-cont="${cont}" data-abrir="0">Cerrar todo</button></div>` : ''}</div>`;
   if (!filas.length) return sel + '<div class="vacio">Sin OTs</div>';
   const mots = [...new Set(filas.map(f => f.motivo))].sort(), sum = l => l.reduce((a,f) => a + f.unidades, 0);
@@ -92,7 +93,7 @@ function vista(cont, filas, conSel){
       const kc = 'c|'+c, abc = V.todo || !V.cerrados.has(kc);
       h += `<tr class="f0 ru" data-cont="${cont}" data-k="${esc(kc)}" data-niv="c"><td></td><td colspan="2">${tg(abc,1)}${esc(c)}</td>${abc ? '<td></td><td></td>' : cols(lc)}</tr>`;
       if (!abc) continue;
-      const zonas = agrupa(lc, '_zona').sort((a,b) => (a[0] === 'Lima' ? 0 : 1) - (b[0] === 'Lima' ? 0 : 1));
+      const zonas = V.zonas ? agrupa(lc, '_zona').sort((a,b) => (a[0] === 'Lima' ? 0 : 1) - (b[0] === 'Lima' ? 0 : 1)) : [['', lc]];
       for (const [z, lz] of zonas){
         for (const [cl, lcl] of agrupa(lz, 'cliente')){
           const k = kc+'|'+z+'|'+cl, ab = V.todo || V.abiertos.has(k);
@@ -100,7 +101,7 @@ function vista(cont, filas, conSel){
           if (ab) for (const o of lcl.slice().sort((x,y) => x.ot.localeCompare(y.ot)))
             h += `<tr><td>${ck(o)}</td><td style="padding-left:60px"><b>${esc(o.ot)}</b>${marcas(o)}</td><td class="sub">${esc(dia(o.fdesp))} · ${esc(o.hora)} · ${esc(o.ruta)}</td>${cols([o])}</tr>`;
         }
-        h += `<tr class="stz"><td></td><td colspan="2" style="padding-left:30px">Total ${esc(zTxt(z))}</td>${cols(lz)}</tr>`;
+        if (V.zonas) h += `<tr class="stz"><td></td><td colspan="2" style="padding-left:30px">Total ${esc(zTxt(z))}</td>${cols(lz)}</tr>`;
       }
       h += `<tr class="stc"><td colspan="3">Total ${esc(c)}</td>${cols(lc)}</tr>`;
     }
@@ -539,6 +540,8 @@ $('#pAplicar').onclick = async () => {
 };
 
 // ============ pestañas Plan del día / Planes pasados ============
+$('#secPlan').addEventListener('change', e => { const z = e.target.closest('[data-zonas]'); if (!z) return; const V = VISTA[z.dataset.zonas]; V.zonas = z.checked;
+  try { localStorage.setItem('plan_zonas', z.checked ? '1' : '0'); } catch(er){} if (z.dataset.zonas === 'dia') pintar(); else pintarRevision(); });
 $('#secPlan').addEventListener('click', e => {
   const t = e.target.closest('[data-tab]'); if (t){ $('#tabs').querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b === t));
     const pas = t.dataset.tab === 'pas'; $('#secPas').hidden = !pas; $('#secDia').hidden = pas;
