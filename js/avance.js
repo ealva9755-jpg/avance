@@ -74,11 +74,11 @@ function filtradas(){
   const b = $('#fBus').value.trim().toUpperCase();
   return OTS.filter(o => S.est.has(o.est) && (!S.can || o.canal === S.can) && (!b || o.cliente.toUpperCase().includes(b) || o.ot.toUpperCase().includes(b)));
 }
-const NIV = {can:['canal'], canruta:['canal','ruta'], rutacan:['ruta','canal']};
-const TIT = {can:'Canal / Cliente', canruta:'Canal / Ruta / Cliente', rutacan:'Ruta / Canal / Cliente'};
+const NIV = {can:['canal'], canruta:['canal','zona'], rutacan:['zona','canal']};
+const TIT = {can:'Canal / Cliente', canruta:'Canal / Lima-Provincia / Cliente', rutacan:'Lima-Provincia / Canal / Cliente'};
 function agrupar(l, k){
   const m = new Map(); for (const o of l){ if (!m.has(o[k])) m.set(o[k], []); m.get(o[k]).push(o); }
-  const orden = k === 'canal' ? Object.keys(CANALES) : [];
+  const orden = k === 'canal' ? Object.keys(CANALES) : k === 'zona' ? ['Lima','Provincia'] : [];
   return [...m.entries()].sort((a,b) => (orden.indexOf(a[0])+1||99) - (orden.indexOf(b[0])+1||99) || String(a[0]).localeCompare(String(b[0])));
 }
 let FILAS = {};
@@ -86,7 +86,7 @@ function pintar(){
   const d = FECHA_CARGADA || $('#fDia2').value;
   $('#avTit').textContent = d ? `Avance del ${NOMD[new Date(d + 'T12:00').getDay()]} ${APP.fd(d)}` : 'Avance del día';
   const b = $('#fBus').value.trim();
-  $('#avSub').textContent = [S.can || 'General', {can:'por canal', canruta:'canal › ruta', rutacan:'ruta › canal'}[S.agr],
+  $('#avSub').textContent = [S.can || 'General', {can:'por canal', canruta:'canal › Lima/Provincia', rutacan:'Lima/Provincia › canal'}[S.agr],
     S.cor ? 'solo con cortos' : '', b ? `"${b}"` : '', S.est.size < ESTATUS.length ? [...S.est].join(', ') : ''].filter(Boolean).join(' · ');
   // chips de canal según lo que hay ese día
   const cans = [...new Set(OTS.map(o => o.canal))].sort((a,b) => ((Object.keys(CANALES).indexOf(a)+1)||99) - ((Object.keys(CANALES).indexOf(b)+1)||99));
@@ -101,8 +101,8 @@ function pintar(){
     if (S.cor) c = c.filter(x => x[2].cortos > 0);
     return S.ord === 'av' ? c.sort((a,b) => fill(a[2]) - fill(b[2]) || a[0].localeCompare(b[0])) : c.sort((a,b) => a[0].localeCompare(b[0])); };
   const lista = S.cor ? (() => { const keep = new Set(); const m = new Map();
-    for (const o of base){ const k = o.canal + '|' + o.ruta + '|' + o.cliente; if (!m.has(k)) m.set(k, 0); m.set(k, m.get(k) + o.cortos); }
-    return base.filter(o => m.get(o.canal + '|' + o.ruta + '|' + o.cliente) > 0); })() : base;
+    for (const o of base){ const k = o.canal + '|' + o.zona + '|' + o.cliente; if (!m.has(k)) m.set(k, 0); m.set(k, m.get(k) + o.cortos); }
+    return base.filter(o => m.get(o.canal + '|' + o.zona + '|' + o.cliente) > 0); })() : base;
   const rec = (l, i, pref, ind) => {
     if (i === niv.length){
       for (const [cl, lo, g] of clientes(l)){ const fid = 'f' + (id++); FILAS[fid] = {titulo:cl, ruta:(pref.slice(1).split('|').concat(cl)).join(' · '), lista:lo};
@@ -112,10 +112,11 @@ function pintar(){
     for (const [k, lg] of agrupar(l, niv[i])){
       const key = pref + '|' + k, g = suma(lg), ab = !S.cerrados.has(key), fid = 'f' + (id++);
       FILAS[fid] = {titulo:k, ruta:key.slice(1).split('|').join(' · '), lista:lg};
-      out.push(`<tr class="gr n${i} clic" data-f="${fid}" data-k="${esc(key)}"><td class="l st" style="padding-left:${ind}px"><span class="cv">${ab ? '⊟' : '⊞'}</span> ${esc(k)}</td>${ab ? '<td colspan="99"></td>' : celdas(g)}</tr>`);
+      const et = niv[i] === 'zona' ? 'Ruta ' + k : k;
+      out.push(`<tr class="gr n${i} clic" data-f="${fid}" data-k="${esc(key)}"><td class="l st" style="padding-left:${ind}px"><span class="cv">${ab ? '⊟' : '⊞'}</span> ${esc(et)}</td>${ab ? '<td colspan="99"></td>' : celdas(g)}</tr>`);
       if (!ab) continue;
       rec(lg, i + 1, key, ind + 18);
-      out.push(`<tr class="tc clic" data-f="${fid}"><td class="l st" style="padding-left:${ind}px">Total ${esc(k)}</td>${celdas(g)}</tr>`);
+      out.push(`<tr class="tc clic" data-f="${fid}"><td class="l st" style="padding-left:${ind}px">Total ${esc(et)}</td>${celdas(g)}</tr>`);
     }
   };
   rec(lista, 0, '', 8);
@@ -157,7 +158,7 @@ function seg(sel, ops, clave){
   $(sel).onclick = e => { const b = e.target.closest('button'); if (!b) return; S[clave] = b.dataset.v; if (clave === 'agr') S.cerrados.clear();
     $(sel).querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x===b)); guardar(); pintar(); };
 }
-seg('#sAgr', [['can','Solo canal'],['canruta','Canal › Ruta'],['rutacan','Ruta › Canal']], 'agr');
+seg('#sAgr', [['can','Solo canal'],['canruta','Canal › Lima/Provincia'],['rutacan','Lima/Provincia › Canal']], 'agr');
 seg('#sCol', [['todo','Todo'],['pct','Solo %'],['cant','Solo cantidades']], 'col');
 seg('#sOrd', [['az','A → Z'],['av','Menor avance primero']], 'ord');
 $('#fCan').onclick = e => { const b = e.target.closest('[data-can]'); if (!b) return; S.can = b.dataset.can; pintar(); };
