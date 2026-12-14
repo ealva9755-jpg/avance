@@ -294,7 +294,8 @@ function leerPlantilla(m, exigir){
   const i = m.findIndex(r => r && r.some(esPed));
   if (i < 0) throw new Error('No encuentro la columna "Pedido".');
   const cab = m[i].map(c => String(c ?? '').trim().toLowerCase()), col = re => cab.findIndex(c => re.test(c));
-  const C = {ot:cab.findIndex(c => esPed(c)), desp:col(/^fecha/), hora:col(/^hora/), ruta:col(/^ruta/)};
+  const C = {ot:cab.findIndex(c => esPed(c)), desp:[col(/^fecha( de)? despacho/), col(/^fecha programada de carga/), col(/^fecha$/), col(/^fecha/)].find(x => x >= 0) ?? -1,
+    hora:[col(/^hora( de)? despacho/), col(/^hora programada de carga/), col(/^hora$/), col(/^hora/)].find(x => x >= 0) ?? -1, ruta:[col(/^ruta$/), col(/^ruta/)].find(x => x >= 0) ?? -1};
   if (exigir && (C.hora < 0 || C.ruta < 0)) throw new Error('Faltan columnas: el archivo debe tener Pedido, Fecha, Hora y Ruta.');
   const v = (r, k) => C[k] < 0 ? null : r[C[k]];
   return m.slice(i+1).filter(r => r && r[C.ot]).map(r => ({ot:String(r[C.ot]).trim().toUpperCase(), fdesp:aFecha(v(r,'desp')), hora:aHora(v(r,'hora')),
