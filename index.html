@@ -7,7 +7,7 @@
 <title>Avance de atención</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=202612141541">
+<link rel="stylesheet" href="app.css?v=202612141610">
 </head>
 <body>
 
@@ -43,40 +43,33 @@
   </nav>
 
   <section id="secAvance">
-<div class="pag">
+<div class="pag av">
   <div class="top">
-    <div><div class="sub">Crepier · DINET</div><h1>Avance de atención</h1></div>
+    <div><div class="sub">Crepier · DINET</div><h1 id="avTit">Avance del día</h1><div class="sub" id="avSub"></div></div>
     <div class="fresca" id="fresca" role="status"></div>
+  </div>
+
+  <div class="ctrl">
+    <label>Día <input type="date" id="fDia2" aria-label="Día de despacho"></label>
+    <input type="search" id="fBus" placeholder="Buscar cliente (ej. Saga, Jockey)" aria-label="Buscar cliente">
+    <label class="sw"><input type="checkbox" id="cCor"> <b style="color:var(--ink)">Solo con cortos</b></label>
+    <label>Orden <span class="seg" role="group" aria-label="Orden" id="sOrd"></span></label>
+    <span class="sp"></span>
+    <button class="btn" id="bXls">Descargar Excel</button>
+  </div>
+  <div class="ctrl">
+    <label>Canal <span id="fCan" style="display:flex;gap:4px;flex-wrap:wrap"></span></label>
+    <label>Agrupar por <span class="seg" role="group" aria-label="Agrupar por" id="sAgr"></span></label>
+    <label>Columnas <span class="seg" role="group" aria-label="Columnas" id="sCol"></span></label>
+    <details class="cols"><summary class="btn">Estatus</summary><div class="opc"><div id="fEst" style="display:flex;gap:4px;flex-wrap:wrap"></div><div class="sub">Atendido / No atendido / Adicional / Programado según el plan de despachos</div></div></details>
   </div>
 
   <div class="kpis" id="kpis"></div>
 
-  <div class="ctrl">
-    <label>Fecha programada <select id="fFecha"></select></label>
-    <span class="sub">Estatus</span><span id="fEst" style="display:flex;gap:4px;flex-wrap:wrap"></span>
-    <label>Vista <span class="seg" role="group" aria-label="Vista" id="sAgr"></span></label>
-    <label class="sw"><input type="checkbox" id="cMot"> Mostrar motivo</label>
-    <input type="search" id="fBus" placeholder="Buscar cliente u OT" aria-label="Buscar cliente u OT">
-    <details class="cols"><summary class="btn">Opciones</summary>
-      <div class="opc">
-        <div><div class="sub">Mostrar en las celdas</div><span class="seg" role="group" aria-label="Cifra" id="sCif"></span></div>
-        <div><div class="sub">% calculado</div><span class="seg" role="group" aria-label="Cálculo de porcentaje" id="sCalc"></span></div>
-        <div><div class="sub">Columnas</div><div id="cCols" class="ccols"></div></div>
-        <div style="display:flex;gap:8px"><button class="btn" id="bAbrir">Abrir todo</button><button class="btn" id="bCerrar">Cerrar todo</button></div>
-      </div>
-    </details>
-    <button class="btn" id="bXls">Descargar Excel</button>
-  </div>
-
   <div class="card">
-    <div class="cab"><h2 id="tit">Resumen</h2><div class="sub" id="nota"></div></div>
-    <div class="scroll"><table id="tabla"></table></div>
+    <div class="scroll avs"><table id="tabla" class="avt"></table></div>
   </div>
-
-  <div class="ley">
-    <span><i style="background:#c9d2de"></i>≥ 90 %: en meta</span><span><i style="background:var(--mid)"></i>60–89 %</span><span><i style="background:var(--bad)"></i>&lt; 60 %</span>
-    <span>— = el canal no pasa por esa etapa</span><span>Clic en una fila: abrir / cerrar · clic derecho o botón <b>OTs</b>: ver sus OTs</span>
-  </div>
+  <div class="ley"><span>Clic en un grupo: abrir / cerrar · clic en un cliente (o clic derecho en cualquier fila): ver sus OTs</span><span>— = el canal no pasa por esa etapa</span><span>% sobre la etapa anterior que aplica (como el Excel)</span></div>
 </div>
 
 <div class="velo" id="velo" hidden></div>
@@ -172,7 +165,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="js/app.js?v=202612050124"></script>
-<script src="js/avance.js?v=202612050124"></script>
+<script src="js/avance.js?v=202612141610"></script>
 <script src="js/plan.js?v=202612141544"></script>
 <script src="js/aco.js?v=202612050124"></script>
 </body>

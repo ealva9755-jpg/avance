@@ -321,3 +321,29 @@ body.tv .top{display:none}
 #secPlan #dConf,#secPlan #dHist{width:min(640px,96vw)}
 table.td tr.stz td{background:#f3f6fa;font-weight:600;color:#33415c;border-top:1px solid #dfe5ec}
 table.td tr.stc td{background:#d6ecf8;font-weight:800;color:var(--ink);border-top:2px solid #9cc7e3}
+
+/* ===== Avance: tabla dinámica tipo Excel ===== */
+#secAvance .pag.av{max-width:none;gap:12px;padding-top:18px}
+#secAvance .ctrl .sp{flex:1}
+#secAvance .kpis{grid-template-columns:repeat(6,minmax(0,1fr))}
+#secAvance .avs{overflow:auto;max-height:calc(100vh - 330px);min-height:360px}
+#secAvance table.avt{border-collapse:separate;border-spacing:0;width:100%;font:12.5px Inter,sans-serif;font-variant-numeric:tabular-nums}
+#secAvance table.avt th{position:sticky;top:0;z-index:2;background:var(--navy);color:#fff;font-weight:600;font-size:11.5px;line-height:1.15;padding:6px 5px;text-align:center;white-space:normal;min-width:54px}
+#secAvance table.avt td{padding:4px 6px;border-bottom:1px solid #eef1f5;text-align:right;white-space:nowrap}
+#secAvance table.avt .l{text-align:left}#secAvance table.avt td.c{text-align:center}
+#secAvance table.avt .st{position:sticky;left:0;z-index:1;background:#fff;min-width:230px}
+#secAvance table.avt th.st{z-index:3;background:var(--navy)}
+#secAvance table.avt td.pc{text-align:right;font-weight:500}
+#secAvance table.avt td.cor{color:#c0392b;font-weight:700;background:#fde7e2}
+#secAvance table.avt .na{color:#b4bcc8}
+#secAvance table.avt tr.gr td{background:#eaf0f8;font-weight:700;cursor:pointer}
+#secAvance table.avt tr.gr.n0 td.st{background:#eaf0f8}#secAvance table.avt tr.gr td.st{background:#eaf0f8}
+#secAvance table.avt tr.gr .cv{color:var(--navy)}
+#secAvance table.avt tr.hj{cursor:pointer}#secAvance table.avt tr.hj:hover td{background:#f7f9fd}#secAvance table.avt tr.hj:hover td.pc{filter:brightness(.97)}
+#secAvance table.avt tr.tc td{background:#d6ecf8;font-weight:800}#secAvance table.avt tr.tc td.st{background:#d6ecf8}
+#secAvance table.avt tr.tc td.pc,#secAvance table.avt tr.tgen td.pc{font-weight:800}
+#secAvance table.avt tfoot tr.tgen td{position:sticky;bottom:0;background:#5fb8e6;color:#08233a;font-weight:800;border-top:2px solid #3a8fc0}
+#secAvance table.avt tfoot tr.tgen td.st{background:#5fb8e6;z-index:2}
+#secAvance table.avt .fr{display:inline-flex;align-items:center;gap:4px}#secAvance table.avt .fr i{display:inline-block;height:10px;border-radius:2px;background:#f6a821}
+@media (max-width:900px){#secAvance .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}#secAvance table.avt .st{min-width:160px}}
+#secAvance #avSub{color:#c9d5ea}
