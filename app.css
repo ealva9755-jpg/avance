@@ -319,3 +319,5 @@ body.tv .top{display:none}
 #secPlan #dConf ul{margin:6px 0 10px 18px;padding:0}
 @media (max-width:1100px){#secPlan .pdgrid{grid-template-columns:1fr;height:auto}#secPlan .pcen .scroll{max-height:70vh}}
 #secPlan #dConf,#secPlan #dHist{width:min(640px,96vw)}
+table.td tr.stz td{background:#f3f6fa;font-weight:600;color:#33415c;border-top:1px solid #dfe5ec}
+table.td tr.stc td{background:#d6ecf8;font-weight:800;color:var(--ink);border-top:2px solid #9cc7e3}

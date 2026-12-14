@@ -87,24 +87,25 @@ function vista(cont, filas, conSel){
     const canales = agrupa(fs, '_canal').sort((a,b) => ((ORD_CANAL.indexOf(a[0])+1)||99) - ((ORD_CANAL.indexOf(b[0])+1)||99));
     const tg = (ab, claro) => `<span class="cv"${claro ? ' style="color:#c8d3e6"' : ''}>${ab ? '⊟' : '⊞'}</span>`;
     let h = '';
+    const zTxt = z => z === 'Provincia' ? 'Provincias' : z;
     for (const [c, lc] of canales){
       const kc = 'c|'+c, abc = V.todo || !V.cerrados.has(kc);
-      h += `<tr class="f0 ru" data-cont="${cont}" data-k="${esc(kc)}" data-niv="c"><td></td><td colspan="2">${tg(abc,1)}${esc(c)}</td>${cols(lc)}</tr>`;
+      h += `<tr class="f0 ru" data-cont="${cont}" data-k="${esc(kc)}" data-niv="c"><td></td><td colspan="2">${tg(abc,1)}${esc(c)}</td>${abc ? '<td></td><td></td>' : cols(lc)}</tr>`;
       if (!abc) continue;
-      for (const [z, lz] of agrupa(lc, '_zona')){
-        const kz = kc+'|'+z, abz = V.todo || !V.cerrados.has(kz);
-        h += `<tr class="f1 ru" data-cont="${cont}" data-k="${esc(kz)}" data-niv="z"><td></td><td colspan="2" style="padding-left:30px">${tg(abz)}<span class="zona">${esc(z.toUpperCase())}</span></td>${cols(lz)}</tr>`;
-        if (!abz) continue;
+      const zonas = agrupa(lc, '_zona').sort((a,b) => (a[0] === 'Lima' ? 0 : 1) - (b[0] === 'Lima' ? 0 : 1));
+      for (const [z, lz] of zonas){
         for (const [cl, lcl] of agrupa(lz, 'cliente')){
-          const k = kz+'|'+cl, ab = V.todo || V.abiertos.has(k);
-          h += `<tr class="ru" data-cont="${cont}" data-k="${esc(k)}"><td></td><td colspan="2" style="padding-left:56px">${tg(ab)}${esc(cl)}</td>${cols(lcl)}</tr>`;
+          const k = kc+'|'+z+'|'+cl, ab = V.todo || V.abiertos.has(k);
+          h += `<tr class="ru" data-cont="${cont}" data-k="${esc(k)}"><td></td><td colspan="2" style="padding-left:30px">${tg(ab)}${esc(cl)}</td>${cols(lcl)}</tr>`;
           if (ab) for (const o of lcl.slice().sort((x,y) => x.ot.localeCompare(y.ot)))
-            h += `<tr><td>${ck(o)}</td><td style="padding-left:86px"><b>${esc(o.ot)}</b>${marcas(o)}</td><td class="sub">${esc(dia(o.fdesp))} · ${esc(o.hora)} · ${esc(o.ruta)}</td>${cols([o])}</tr>`;
+            h += `<tr><td>${ck(o)}</td><td style="padding-left:60px"><b>${esc(o.ot)}</b>${marcas(o)}</td><td class="sub">${esc(dia(o.fdesp))} · ${esc(o.hora)} · ${esc(o.ruta)}</td>${cols([o])}</tr>`;
         }
+        h += `<tr class="stz"><td></td><td colspan="2" style="padding-left:30px">Total ${esc(zTxt(z))}</td>${cols(lz)}</tr>`;
       }
+      h += `<tr class="stc"><td colspan="3">Total ${esc(c)}</td>${cols(lc)}</tr>`;
     }
     h += `<tr class="tt"><td colspan="3">Total general</td>${cols(fs)}</tr>`;
-    return sel + `<div style="overflow:auto;border:1px solid var(--line);border-radius:12px"><table class="td"><thead><tr><th style="width:34px"></th><th>Canal / Zona / Cliente / Pedido</th><th>Despacho · hora · ruta</th><th class="n">Pedidos</th><th class="n">Unidades</th></tr></thead><tbody>${h}</tbody></table></div>`;
+    return sel + `<div style="overflow:auto;border:1px solid var(--line);border-radius:12px"><table class="td"><thead><tr><th style="width:34px"></th><th>Canal / Cliente / Pedido</th><th>Despacho · hora · ruta</th><th class="n">Pedidos</th><th class="n">Unidades</th></tr></thead><tbody>${h}</tbody></table></div>`;
   }
   if (V.modo === 'td'){
     let h = '';
