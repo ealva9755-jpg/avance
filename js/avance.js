@@ -6,7 +6,7 @@ const CANALES = {
   'Tiendas propias':{pts:1, co:1, vas:1}, 'Moderno':{co:1, vas:1}, 'Marketplace':{co:1}, 'Outlet':{co:1, vas:1},
   'e-Commerce':{co:1, vas:1}, 'Traslado de tiendas':{co:1}, 'Institucional':{}, 'Insumos':{}, 'Copacker':{}, 'Exportacion':{}};
 const ESTATUS = ['Atendido','No atendido','Adicional','Programado'];
-const S = {can:'', agr:'can', col:'todo', ord:'az', cor:false, est:new Set(ESTATUS), cerrados:new Set(), abiertos:new Set()};
+const S = {can:'', agr:'can', col:'todo', ord:'az', cor:false, est:new Set(['Atendido','No atendido','Programado']), cerrados:new Set(), abiertos:new Set()};
 try { const g = JSON.parse(localStorage.getItem('avance_vista') || '{}'); ['agr','col','ord'].forEach(k => { if (g[k]) S[k] = g[k]; }); } catch(e){}
 const guardar = () => { try { localStorage.setItem('avance_vista', JSON.stringify({agr:S.agr, col:S.col, ord:S.ord})); } catch(e){} };
 let OTS = [], ACT = null, CARGADO = false, TIMER = null, FECHA_CARGADA = null, FIRMA = null;
@@ -87,7 +87,7 @@ function pintar(){
   $('#avTit').textContent = d ? `Avance del ${NOMD[new Date(d + 'T12:00').getDay()]} ${APP.fd(d)}` : 'Avance del día';
   const b = $('#fBus').value.trim();
   $('#avSub').textContent = [S.can || 'General', {can:'por canal', canruta:'canal › Lima/Provincia', rutacan:'Lima/Provincia › canal'}[S.agr],
-    S.cor ? 'solo con cortos' : '', b ? `"${b}"` : '', S.est.size < ESTATUS.length ? [...S.est].join(', ') : ''].filter(Boolean).join(' · ');
+    S.cor ? 'solo con cortos' : '', b ? `"${b}"` : '', S.est.size < ESTATUS.length ? (S.est.has('Adicional') ? [...S.est].join(', ') : (S.est.size === 3 ? 'sin adicionales' : [...S.est].join(', '))) : 'con adicionales'].filter(Boolean).join(' · ');
   // chips de canal según lo que hay ese día
   const cans = [...new Set(OTS.map(o => o.canal))].sort((a,b) => ((Object.keys(CANALES).indexOf(a)+1)||99) - ((Object.keys(CANALES).indexOf(b)+1)||99));
   if (S.can && !cans.includes(S.can)) S.can = '';
@@ -162,7 +162,7 @@ seg('#sAgr', [['can','Solo canal'],['canruta','Canal › Lima/Provincia'],['ruta
 seg('#sCol', [['todo','Todo'],['pct','Solo %'],['cant','Solo cantidades']], 'col');
 seg('#sOrd', [['az','A → Z'],['av','Menor avance primero']], 'ord');
 $('#fCan').onclick = e => { const b = e.target.closest('[data-can]'); if (!b) return; S.can = b.dataset.can; pintar(); };
-$('#fEst').innerHTML = ESTATUS.map(s => `<button class="chip" data-e="${s}" aria-pressed="true">${s}</button>`).join('');
+$('#fEst').innerHTML = ESTATUS.map(s => `<button class="chip" data-e="${s}" aria-pressed="${S.est.has(s)}">${s}</button>`).join('');
 $('#fEst').onclick = e => { const b = e.target.closest('button'); if (!b) return; const s = b.dataset.e;
   S.est.has(s) ? S.est.delete(s) : S.est.add(s); b.setAttribute('aria-pressed', S.est.has(s)); pintar(); };
 $('#cCor').onchange = e => { S.cor = e.target.checked; pintar(); };
