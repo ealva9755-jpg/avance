@@ -484,8 +484,8 @@ function interpretar(x, g, d){
     default: k = 'er'; t = x.estado;
   }
   if (MODO === 'agregar' && g.fecha === 'x'){ k = 'er'; t = `Fecha no válida: "${g._fTxt || ''}"`; }
+  else if (MODO === 'agregar' && x.fecha !== d){ k = 'er'; t = `Es del ${fd(x.fecha)}, no del ${fd(d)}: no entra aquí (abre el ${fd(x.fecha)} para cargarla)`; }
   else if (MODO === 'agregar' && !['er','eq'].includes(k)){
-    if (x.fecha !== d){ t += ` · va al ${fd(x.fecha)}, no al ${fd(d)}`; if (k === 'ok') k = 'wa'; }
     if (x.ruta && !RUTAS.includes(x.ruta)){ t += ' · ruta nueva'; if (k === 'ok') k = 'wa'; }
   }
   return {i:ICO[k][0], c:ICO[k][1], t, ot:x.pedido, estado:x.estado, fecha:x.fecha, liq:x.liq_en};
